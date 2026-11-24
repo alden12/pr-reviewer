@@ -50,7 +50,50 @@ const namesIn = (body: Node | null | undefined, naming: Record<string, (child: N
   (body?.namedChildren ?? []).flatMap((child) => (child && naming[child.type] ? naming[child.type]!(child) : []));
 
 const declaration = (name: string, keys: string[]): Described => ({ kind: "types", name, keys });
-const literal = (keys: string[]): Described | null => (keys.length > 0 ? { kind: "object", name: "", keys } : null);
+/**
+ * Node types, across the grammars, that make a value do work: a call (Python's is `call`, Rust's macros are calls too)
+ * or a choice between values. Names are shared where grammars agree, and no grammar uses one of these for anything else.
+ */
+const DOES_WORK = new Set([
+  "call_expression",
+  "call",
+  "new_expression",
+  "await_expression",
+  "macro_invocation",
+  "ternary_expression",
+  "conditional_expression",
+  "if_expression",
+  "match_expression",
+  "when_expression",
+]);
+/**
+ * What a literal holds that isn't one of its own values: a function written inside it (its body is code the literal
+ * holds), and Rust's `..Clip::default()`, the rest of the fields filled in, which is almost always a default.
+ */
+const NOT_VALUES = new Set([
+  "base_field_initializer",
+  "arrow_function",
+  "function_expression",
+  "function",
+  "method_definition",
+  "lambda",
+  "closure_expression",
+  "func_literal",
+  "lambda_literal",
+  "lambda_expression",
+]);
+/** Whether one of a literal's own values calls something or chooses, looking into nested literals but not functions. */
+const doesWork = (node: Node): boolean =>
+  node.namedChildren.some(
+    (child) => child !== null && !NOT_VALUES.has(child.type) && (DOES_WORK.has(child.type) || doesWork(child)),
+  );
+/**
+ * A literal folds only when its values are data: literals, names, property reads, nested literals and functions. One
+ * whose values call or choose (a response built from checks, `{ written: existsSync(path) }`) is logic, so it shows,
+ * however long it is. Keys alone don't say that, so the summary would hide the work.
+ */
+const literal = (node: Node, keys: string[]): Described | null =>
+  keys.length > 0 && !doesWork(node) ? { kind: "object", name: "", keys } : null;
 
 const RUST_FIELDS = { field_declaration: (child: Node) => named(child, "name") };
 
@@ -67,6 +110,7 @@ const RUST: Grammar["describe"] = {
   type_item: (node) => declaration(`type ${named(node, "name")}`, []),
   struct_expression: (node) =>
     literal(
+      node,
       namesIn(node.childForFieldName("body"), {
         field_initializer: (child) => named(child, "field"),
         shorthand_field_initializer: (child) => textOf(child.namedChildren[0]),
@@ -78,6 +122,7 @@ const RUST: Grammar["describe"] = {
     node.parent?.type === "parameter"
       ? null
       : literal(
+          node,
           namesIn(node, {
             field_pattern: (child) => named(child, "name"),
             remaining_field_pattern: () => [".."],
@@ -113,6 +158,7 @@ const GO: Grammar["describe"] = {
   // Keyed literals only (`Clip{Start: 1}`): a list of bare values has no keys to summarise it by.
   composite_literal: (node) =>
     literal(
+      node,
       namesIn(node.childForFieldName("body"), {
         keyed_element: (element) => textOf(element.namedChildren[0]),
       }),
@@ -141,6 +187,7 @@ const PYTHON: Grammar["describe"] = {
   class_definition: (node) => (node.parent?.type === "decorated_definition" ? null : pythonClass(node)),
   dictionary: (node) =>
     literal(
+      node,
       namesIn(node, {
         pair: (pair) => named(pair, "key").map(unquote),
         dictionary_splat: (splat) => [splat.text],
@@ -195,7 +242,11 @@ const SWIFT: Grammar["describe"] = {
   protocol_declaration: (node) =>
     declaration(`protocol ${named(node, "name")}`, namesIn(node.childForFieldName("body"), SWIFT_MEMBERS)),
   typealias_declaration: (node) => declaration(`typealias ${named(node, "name")}`, []),
-  dictionary_literal: (node) => literal(fieldNodes(node, "key").map((key) => unquote(key.text))),
+  dictionary_literal: (node) =>
+    literal(
+      node,
+      fieldNodes(node, "key").map((key) => unquote(key.text)),
+    ),
 };
 
 const SCALA_MEMBERS = {
@@ -246,10 +297,10 @@ const TYPE_MEMBERS = {
 const PARAMETERS = ["required_parameter", "optional_parameter", "formal_parameters"];
 
 const JAVASCRIPT: Grammar["describe"] = {
-  object: (node) => literal(namesIn(node, OBJECT_KEYS)),
+  object: (node) => literal(node, namesIn(node, OBJECT_KEYS)),
   // Destructuring, but never a parameter list: `({ a, b }) => ...` is a function's signature, not data to skim.
   object_pattern: (node) =>
-    PARAMETERS.includes(node.parent?.type ?? "") ? null : literal(namesIn(node, PATTERN_NAMES)),
+    PARAMETERS.includes(node.parent?.type ?? "") ? null : literal(node, namesIn(node, PATTERN_NAMES)),
 };
 
 const TYPESCRIPT: Grammar["describe"] = {

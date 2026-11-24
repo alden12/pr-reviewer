@@ -177,6 +177,42 @@ describe("findSpans", () => {
     ).toEqual([[1, 9, "object"]]);
   });
 
+  it("shows an object whose values call or choose, however long: it is logic, not data", () => {
+    const response = added(
+      "return json({",
+      "  at: state.at,",
+      "  waiting: state.waiting === true,",
+      '  written: existsSync(join(dir, "review.json")),',
+      "  number: pr.number,",
+      "  title: pr.title,",
+      "  repo: pr.repo,",
+      "  base: pr.base,",
+      "});",
+    );
+    expect(findSpans("src/a.ts", response, DEFAULT_SPAN_PREFERENCES)).toEqual([]);
+    const spreads = added(
+      "const body = {",
+      ...Array.from({ length: 6 }, (_, index) => `  k${index}: ${index},`),
+      '  ...(typeof pr.number === "number" ? { number: pr.number } : {}),',
+      "};",
+    );
+    expect(findSpans("src/a.ts", spreads, DEFAULT_SPAN_PREFERENCES)).toEqual([]);
+    // A call inside a function the object holds is that function's code, not one of the object's values.
+    const handlers = added(
+      "const routes = {",
+      ...Array.from({ length: 6 }, (_, index) => `  r${index}: () => serve(${index}),`),
+      "  last: () => serve(6),",
+      "};",
+    );
+    expect(findSpans("src/a.ts", handlers, DEFAULT_SPAN_PREFERENCES).map((span) => span.kind)).toEqual(["object"]);
+    const dict = added(
+      "settings = {",
+      ...Array.from({ length: 6 }, (_, index) => `    "k${index}": load(${index}),`),
+      "}",
+    );
+    expect(findSpans("a.py", dict, DEFAULT_SPAN_PREFERENCES)).toEqual([]);
+  });
+
   it("folds a run of type declarations as one span, naming them", () => {
     const hunk = added(
       "interface A {",
@@ -200,7 +236,7 @@ describe("findSpans", () => {
   it("reads strings, regexes and comments in one pass, so none hides the others", () => {
     const hunk = added(
       "const checks = {",
-      '  isQuote: /^"/.test(a) && b === "{",',
+      '  isQuote: /^"/.source && b === "{",',
       "  joined: a + /[{(]/.source,",
       '  url: "http://example.com/{id}",',
       ...Array.from({ length: 5 }, (_, index) => `  k${index}: ${index},`),

@@ -25,6 +25,9 @@ that say less than they could.
   the first one shown as the example and fold the rest as one span, kind `repeat`, its summary naming what they are
   and how they differ ("3 more git calls like this: merge-base, diff, rev-parse").
 - **Drop a span that hides the point**: a type that *is* the change, an object whose keys are what the PR is about.
+  A type isn't the change just by being new or in a new file: one that only restates a shape the PR shows elsewhere
+  (a response the server's code builds, a row the test spells out) still folds. Being "the module's interface" isn't a
+  reason on its own: keeping a type shown needs something this PR changes in it.
 - A span never covers a line with a finding or decision on it; the app splits around those anyway.
 
 Set `source` on every entry you change to `judge: <why>`.
