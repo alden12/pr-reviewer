@@ -19,6 +19,8 @@ heading can't lean on the one above it, on the code below it, or on a comment th
 - **When code moves or splits, say why, not where it went.** The new function's name is the least useful part: "The
   checks `done` runs on a step's files move into their own function, so `check` can run them without moving the run
   on", not "Checking a step's files moves into problemsWith too, starting with each file against its schema".
+- **Say what changed for the reader, not the mechanism's name.** "Names with `$` in them now match whole", not
+  "dollar-aware edges": the code's word for a thing means nothing to someone who hasn't read the code yet.
 - **Don't copy the code's comments.** They are written for someone reading the code around them; say the point again
   in your own words.
 - Longer and clear beats short and cryptic.
@@ -62,7 +64,8 @@ keyed by the file's path, with one entry per hunk in the file's order, as many a
   changes and wasn't fixed means `request-changes`.
 - **`steps`**: the PR in reading order, the way the change flows (where data enters, then what it passes through),
   not alphabetical. Each `{ id, title, short?, files }`. Every changed file is in a step, in `tests.files`, or in
-  `notForReview` with a reason (lockfiles, the plan file, generated output).
+  `notForReview` with a reason (lockfiles, the plan file, generated output). **A file holding a finding or decision
+  goes in a step**, never `notForReview`, which draws no diff, so the reader couldn't see what it's about.
 - **`blocks`**: for each file in a step, one heading per hunk, in order: `{ title, why?, explains?, sections?,
 hints? }`. The title says what the hunk does; `why` only when it isn't obvious from the title. A folded hunk still
   needs a heading, since it is what the reader sees in its place. `explains` lists the new line numbers of code
@@ -76,10 +79,16 @@ hints? }`. The title says what the hunk does; `why` only when it isn't obvious f
   ("X's doc brought up to date"), never the behaviour it describes, which the code's own block heads. **The code's
   own comments are hidden by default**, so a section is where what's worth knowing from them goes: say it in the
   title or why, in your words, rather than leaving it in a comment the reader won't see. A folded span still gets its
-  section above it: the heading is what tells the reader whether to open it.
+  section above it: the heading is what tells the reader whether to open it. **Except imports**: a folded imports span
+  is labelled by its own summary, so it gets no section, and a hunk that only changes imports gets a short title
+  naming what comes in ("Brings in the gate"), never a story. **Never head a fold with what's inside it**: a section
+  that names the type or the keys a folded span hides means the span should show, so say so in your hand-back for the
+  judge rather than writing the heading over a fold.
 - **`hints`** on a block: short hints above a line, `{ line, text }`, lighter than a section, like a comment the
-  review writes: what a few lines or one dense line are doing, where that isn't worth a heading of its own. A
-  regex, a chained filter, a condition with three parts, a number whose meaning isn't on the line. A few words
+  review writes: what a few lines or one dense line are doing, where that isn't worth a heading of its own. **Be
+  generous**: the reader uses them as something to hook onto when jumping back in, so put one by most expressions
+  that take a second look (a condition, a step in a sequence, a value whose meaning isn't on the line, a regex, a
+  chained filter), roughly one every few lines of logic, skipping only the plainly simple. A few words
   (under ~60 characters, 100 at most), not a sentence about why: `sections` carry the story, hints only help read
   the line. Never above a line inside a folded span, and never repeating the line ("calls fetch").
 - **`tests`**: `{ files, tested }`: the test files, and what they cover in a phrase each. Gaps are not yours to

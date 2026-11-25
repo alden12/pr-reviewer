@@ -4,10 +4,13 @@
  *
  * The policy by class: generated files fold at any size (read through something else); a change to data folds past a
  * screenful (a small one, a script or a setting, is often the point); a new doc or config folds past a few lines,
- * where its title and why say more than all-green lines do; code and tests always show, being what a review is for.
+ * where its title and why say more than all-green lines do; stylesheets fold, the judge showing one when the styling is
+ * the point; code and tests show, being what a review is for, except a hunk that only changes comments, which folds
+ * (comments are hidden anyway, and the judge shows one that matters).
  * A rule's own `fold` overrides its class.
  */
 import { hunkIdentity, type DiffFile } from "../../src/diff/parseDiff.ts";
+import { commentMarks } from "../../src/review/comments.ts";
 import { hashOf, type Artefact } from "../artefacts.ts";
 import { classify, type FileClass, type FileRule } from "../rules.ts";
 import { DEFAULT_SPAN_PREFERENCES, findSpans, type SpanPreferences } from "../spans.ts";
@@ -25,7 +28,15 @@ const POLICY: Record<FileClass, (hunk: Hunk, isNew: boolean) => string | null> =
   docs: (hunk, isNew) => (isNew && hunk.lines.length > NEW_FILE_LINES ? "new file" : null),
   config: (hunk, isNew) => (isNew && hunk.lines.length > NEW_FILE_LINES ? "new file" : null),
   test: () => null,
+  styles: () => "styles",
   code: () => null,
+};
+
+/** Every changed line that isn't blank is a comment: a doc brought up to date, low value to read. */
+const onlyComments = (path: string, hunk: Hunk): boolean => {
+  const isComment = commentMarks(hunk, path);
+  const changed = hunk.lines.flatMap((line, index) => (line[0] !== " " && line[3].trim() !== "" ? [index] : []));
+  return changed.length > 0 && changed.every(isComment);
 };
 
 /**
@@ -51,7 +62,7 @@ export function foldByRules(
         file.path,
         file.hunks.map((hunk) => {
           const isNew = file.removed === 0 && hunk.lines.every(([sign]) => sign === "+");
-          const byPolicy = POLICY[fileClass](hunk, isNew);
+          const byPolicy = POLICY[fileClass](hunk, isNew) ?? (onlyComments(file.path, hunk) ? "comments" : null);
           const fold = { always: byPolicy ?? fileClass, never: null, none: byPolicy }[rule?.fold ?? "none"];
           const spans = fileClass === "code" ? findSpans(file.path, hunk, preferences, text, syntax) : [];
           const at = hunk.lines.find(([, , newNumber]) => newNumber !== null)?.[2] ?? 0;

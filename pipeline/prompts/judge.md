@@ -6,8 +6,13 @@ needs, clearly presented, with more a click away**.
 
 ## Check both ways
 
-- **Folded but should show:** a config change that alters behaviour, a data file that is the point of the PR, a doc
-  the reader has to agree with. Set its `fold` to `null`.
+- **Folded but should show:** a config change that alters behaviour (a new compiler flag, a rule turned off, a
+  changed script; only incidental config folds), a data file that is the point of the PR, a stylesheet when the
+  styling is the point, a doc the reader has to agree with. Set its `fold` to `null`.
+- **Never fold the pipeline's own work**: lines from the fix step's commits (`outcomes.json` names them) show, since
+  folding them would be the run hiding what it wrote. A hunk that only changes comments starts folded (`comments`):
+  show it when the comment is a contract or a decision the code depends on. And where a re-review disagreed with an earlier pass, show the
+  code rather than folding over the disagreement.
 - **Shown but could fold:** a mechanical change (a rename across files, a reflow, a moved block), boilerplate, a
   long new doc whose title says enough. Give it a short `fold` label (`rename`, `moved`, `reflow`, `docs`).
 - Anything holding a finding or decision always shows whatever its fold says, so don't spend time there.
@@ -16,10 +21,12 @@ needs, clearly presented, with more a click away**.
 
 Each entry may carry `spans`: runs of new lines (`from` and `to`, inclusive new line numbers) folded to one summary
 line. Code has already found imports, type declarations and long object literals; read their summaries and fix any
-that say less than they could.
+that say less than they could. **A summary says what the thing is for**, not only what's in it: "the imports for
+following names" rather than "4 import lines", "the contract between review and fix" for a schema other steps read.
+Never say a count twice ("2 more lines (2 lines)").
 
 - **Add the ones only judgement finds: near-duplicates** (FLOW-11). The hand-over's `alike:` lines are code's
-  candidates (chunks shaped alike once names and strings are blanked): look at each, and fold the ones that really
+  candidates (chunks shaped alike once names and strings are blanked), and its `copies:` lines the same code word for word in two places (two files, often): look at each, and fold the ones that really
   do the same thing; code can't tell that, only that they look it. Look beyond them too. Where several blocks of code do essentially the
   same thing (four functions each calling git a slightly different way, a run of near-identical test cases), leave
   the first one shown as the example and fold the rest as one span, kind `repeat`, its summary naming what they are
@@ -54,7 +61,7 @@ the reviewing agent and one fenced yaml block the code reads:
 ```yaml
 rules:
   - match: "attraverso.yaml"     # a glob: * within a folder, ** across folders
-    class: generated             # generated | data | docs | config | test | code
+    class: generated             # generated | data | docs | config | test | styles | code
     fold: always                 # optional: always | never, over the class's own policy
     why: "read on the board, not as YAML"
 ```

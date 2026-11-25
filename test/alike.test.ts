@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alikeRuns } from "../pipeline/alike.ts";
+import { alikeRuns, copiesAcross } from "../pipeline/alike.ts";
 import type { Hunk } from "../src/diff/parseDiff.ts";
 
 const added = (...texts: string[]): Hunk => ({
@@ -45,5 +45,26 @@ describe("alikeRuns", () => {
       "}",
     );
     expect(alikeRuns(near, () => false).map((run) => [run.from, run.to, run.count])).toEqual([[1, 6, 2]]);
+  });
+});
+
+describe("copiesAcross", () => {
+  it("finds the same chunk word for word in another file, pointing at the first", () => {
+    const body = ["fun termMatches(term: String) =", "  names.any { it.contains(term) }"];
+    const none = () => false;
+    const copies = copiesAcross([
+      { path: "a/Search.kt", hunk: added(...body), hidden: none },
+      { path: "b/Ranking.kt", hunk: added("val x = 1", "", ...body), hidden: none },
+      { path: "c/Other.kt", hunk: added("fun other() =", "  names.none()"), hidden: none },
+    ]);
+    expect(copies).toEqual([
+      {
+        path: "b/Ranking.kt",
+        from: 3,
+        to: 4,
+        first: "fun termMatches(term: String) =",
+        of: { path: "a/Search.kt", from: 1 },
+      },
+    ]);
   });
 });

@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 /** What a file is, which is what decides how it is read. */
-export const fileClassSchema = z.enum(["generated", "data", "docs", "config", "test", "code"]);
+export const fileClassSchema = z.enum(["generated", "data", "docs", "config", "test", "styles", "code"]);
 export type FileClass = z.infer<typeof fileClassSchema>;
 
 export const fileRuleSchema = z.strictObject({
@@ -66,9 +66,16 @@ export interface Classified {
 export const CODE =
   /\.(ts|mts|cts|tsx|js|jsx|mjs|cjs|rs|py|pyi|go|rb|java|kt|kts|swift|scala|sc|c|cc|cpp|h|hpp|cs|php|sh|bash|zsh|sql|css|scss|less|html|vue|svelte)$/;
 
-/** A path's class: the first matching rule's, else code for a code file and config for anything else. */
+/**
+ * Stylesheets: read like code, but rarely the point of a PR, so they fold to a summary of what the styles are for and
+ * the judge shows one when the styling is the point.
+ */
+export const STYLES = /\.(css|scss|sass|less)$/;
+
+/** A path's class: the first matching rule's, else styles, code for a code file, and config for anything else. */
 export function classify(path: string, rules: FileRule[]): Classified {
   const rule = rules.find((candidate) => globToRegExp(candidate.match).test(path));
   if (rule !== undefined) return { class: rule.class, rule };
+  if (STYLES.test(path)) return { class: "styles", rule: null };
   return { class: CODE.test(path) ? "code" : "config", rule: null };
 }

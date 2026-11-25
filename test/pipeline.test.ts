@@ -75,7 +75,7 @@ describe("classify", () => {
     expect(classify("src/a.test.ts", DEFAULT_RULES).class).toBe("test");
     expect(classify("src/a.ts", DEFAULT_RULES)).toEqual({ class: "code", rule: null });
     expect(classify("tools/build.py", DEFAULT_RULES).class).toBe("code");
-    expect(classify("src/ui/styles.css", DEFAULT_RULES).class).toBe("code");
+    expect(classify("src/ui/styles.css", DEFAULT_RULES).class).toBe("styles");
     expect(classify(".env.example", DEFAULT_RULES).class).toBe("config");
   });
 });
@@ -113,6 +113,28 @@ describe("foldByRules", () => {
     );
     expect(folds["small.json"]?.[0]).toMatchObject({ fold: "data", source: "rule small.json: settings nobody reads" });
     expect(folds["fixtures/huge.json"]?.[0]?.fold).toBeNull();
+  });
+
+  it("folds stylesheets, and a hunk that only changes comments", () => {
+    const docOnly: DiffFile = {
+      path: "src/a.ts",
+      added: 1,
+      removed: 1,
+      hunks: [
+        {
+          context: "",
+          lines: [
+            ["-", 1, null, "/** The old doc. */"],
+            ["+", null, 1, "/** The new doc. */"],
+            [" ", 2, 2, "export const a = 1;"],
+          ],
+        },
+        { context: "", lines: [["+", null, 9, "export const b = 2;"]] },
+      ],
+    };
+    const folds = foldByRules([added("src/ui/styles.css", 5), docOnly], DEFAULT_RULES);
+    expect(folds["src/ui/styles.css"]?.[0]?.fold).toBe("styles");
+    expect(folds["src/a.ts"]?.map((entry) => entry.fold)).toEqual(["comments", null]);
   });
 });
 

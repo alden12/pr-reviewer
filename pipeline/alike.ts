@@ -74,18 +74,23 @@ function runsOf(units: Unit[]): AlikeRun[] {
  * looks beyond them too and the proofread catches what slips.
  */
 export function alikeRuns(hunk: Hunk, hidden: (number: number) => boolean): AlikeRun[] {
+  return runsOf(chunksOf(hunk, hidden));
+}
+
+/** A hunk's chunks between blank lines, at least `MIN_LINES` of code each, outside anything `hidden`. */
+function chunksOf(hunk: Hunk, hidden: (number: number) => boolean): (Unit & { text: string })[] {
   const lines = hunk.lines.flatMap(([sign, , number, text]) =>
     sign !== "-" && number !== null && !hidden(number) ? [{ number, text }] : [],
   );
   const code = (line: { text: string }) => line.text.trim() !== "" && !isCommentLine(line.text);
-  const chunks = lines
+  return lines
     .reduce<{ number: number; text: string }[][]>((found, line) => {
       const last = found.at(-1);
       if (line.text.trim() === "") return last?.length === 0 ? found : [...found, []];
       return last === undefined ? [[line]] : [...found.slice(0, -1), [...last, line]];
     }, [])
     .filter((chunk) => chunk.filter(code).length >= MIN_LINES)
-    .map((chunk): Unit => {
+    .map((chunk) => {
       const codeLines = chunk.filter(code);
       // Comments are hidden by default, and differ more than code does: compare the code only.
       return {
@@ -93,7 +98,40 @@ export function alikeRuns(hunk: Hunk, hidden: (number: number) => boolean): Alik
         to: chunk.at(-1)!.number,
         first: codeLines[0]!.text.trim(),
         shape: codeLines.flatMap((line) => shapeOf(line.text)),
+        text: codeLines.map((line) => line.text.trim()).join("\n"),
       };
     });
-  return runsOf(chunks);
+}
+
+/** A chunk found again elsewhere in the PR, word for word: in another hunk or another file. */
+export interface Copy {
+  path: string;
+  from: number;
+  to: number;
+  first: string;
+  /** Where the same chunk is first. */
+  of: { path: string; from: number };
+}
+
+/**
+ * Chunks that appear word for word in more than one place in the PR, names and all (android#39177: the same function
+ * added in two files, only one folded as a repeat). Neighbouring chunks of one hunk are `alikeRuns`' job; this is for
+ * the copies it can't see, across hunks and files. Every place after the first is listed, pointing at the first.
+ */
+export function copiesAcross(hunks: { path: string; hunk: Hunk; hidden: (number: number) => boolean }[]): Copy[] {
+  const chunks = hunks.flatMap(({ path, hunk, hidden }) => chunksOf(hunk, hidden).map((chunk) => ({ path, chunk })));
+  return chunks.flatMap(({ path, chunk }, index) => {
+    const first = chunks.findIndex((other) => other.chunk.text === chunk.text);
+    if (first === index) return [];
+    const original = chunks[first]!;
+    return [
+      {
+        path,
+        from: chunk.from,
+        to: chunk.to,
+        first: chunk.first,
+        of: { path: original.path, from: original.chunk.from },
+      },
+    ];
+  });
 }

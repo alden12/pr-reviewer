@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkReview, findLine, loadReview } from "../src/review/model.ts";
 import { renderReview } from "./render.ts";
-import { alikeRuns } from "./alike.ts";
+import { alikeRuns, copiesAcross } from "./alike.ts";
 import { filesChangedBy, notLookedAt, reReviewPlan } from "./loops.ts";
 import type { ArtefactName, Workspace } from "./artefacts.ts";
 import { assemble } from "./steps/assemble.ts";
@@ -184,23 +184,35 @@ export function sinceLastReview({ clone, work }: Context, { reviewedHead: review
  */
 export function alikeBrief({ work }: Context): string[] {
   const folds = work.read("folds");
-  const found = work.read("diff").flatMap((file) =>
+  const readable = work.read("diff").flatMap((file) =>
     file.hunks.flatMap((hunk, hunkIndex) => {
       const entry = folds[file.path]?.[hunkIndex];
       // Code a reader reads, by the class the fold step gave it (so the repo's own rules count): not tests, folded in
       // their group, nor stylesheets and markup.
-      const readable = entry?.class === "code" && !/\.(css|scss|less|html)$/.test(file.path);
-      if (entry === undefined || entry.fold !== null || !readable) return [];
+      const isCode = entry?.class === "code" && !/\.(css|scss|less|html)$/.test(file.path);
+      if (entry === undefined || entry.fold !== null || !isCode) return [];
       const hidden = (number: number) => (entry.spans ?? []).some((span) => number >= span.from && number <= span.to);
-      return alikeRuns(hunk, hidden).map(
-        (run) =>
-          `           ${file.path} ${run.from}-${run.to}: ${run.count} chunks alike, from \`${run.first.slice(0, 60)}\``,
-      );
+      return [{ path: file.path, hunk, hidden }];
     }),
   );
-  return found.length === 0
-    ? []
-    : ["alike:   near-duplicate candidates, for you to fold as repeats or leave:", ...found];
+  const found = readable.flatMap(({ path, hunk, hidden }) =>
+    alikeRuns(hunk, hidden).map(
+      (run) =>
+        `           ${path} ${run.from}-${run.to}: ${run.count} chunks alike, from \`${run.first.slice(0, 60)}\``,
+    ),
+  );
+  const copies = copiesAcross(readable).map(
+    (copy) =>
+      `           ${copy.path} ${copy.from}-${copy.to}: the same as ${copy.of.path} line ${copy.of.from}, \`${copy.first.slice(0, 60)}\``,
+  );
+  return [
+    ...(found.length === 0
+      ? []
+      : ["alike:   near-duplicate candidates, for you to fold as repeats or leave:", ...found]),
+    ...(copies.length === 0
+      ? []
+      : ["copies:  the same code in two places, word for word, for you to fold as repeats:", ...copies]),
+  ];
 }
 
 /**
@@ -215,6 +227,20 @@ const fixWhere = ({ work, clone }: Context): string[] => {
         `work in:  no checkout has ${branch}: check it out first (gh pr checkout ${work.read("pr").number}), then fix there`,
       ]
     : [`work in:  ${where} (it has ${branch} checked out; commit and push there)`];
+};
+
+/**
+ * The proofread's notes on the frame itself (the app or `view.md`), which no step can fix: printed for the session
+ * driving the run to file on the reviewer's plan, so they aren't lost with the run.
+ */
+const frameNotes = (work: Context["work"]): string[] => {
+  const frame = work.has("proofread") ? (work.read("proofread").frame ?? []) : [];
+  return frame.length === 0
+    ? []
+    : [
+        "frame:   the proofread found these in the app or view.md, which no step fixes; file them on the reviewer's plan:",
+        ...frame.map((note) => `  - ${note.where}: ${note.problem}`),
+      ];
 };
 
 /**
@@ -375,9 +401,14 @@ export const pipeline = {
       if (problems.length > 0) return problems;
       // Left after a round of send-backs: said in full, so they reach the run's log and history, not only a count.
       const notes = all.filter((problem) => problem.proofread).map((problem) => problem.problem);
-      if (notes.length === 0) return "the review fits its PR";
-      const noun = notes.length === 1 ? "note" : "notes";
-      return [`the review fits its PR; proofread ${noun} left after a round of send-backs:`, ...notes].join("\n  - ");
+      const left =
+        notes.length === 0
+          ? "the review fits its PR"
+          : [
+              `the review fits its PR; proofread ${notes.length === 1 ? "note" : "notes"} left after a round of send-backs:`,
+              ...notes,
+            ].join("\n  - ");
+      return [left, ...frameNotes(context.work)].join("\n");
     },
   },
 } satisfies Record<string, Step>;

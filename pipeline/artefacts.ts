@@ -152,6 +152,11 @@ export const proofreadSchema = z.strictObject({
       where: z.string(),
     }),
   ),
+  /**
+   * What is wrong with the frame itself (the app or `view.md`: "1 decisions", an empty card), which no step's file is
+   * to blame for, so it can't go back: printed at the end of the run for the session to file on the reviewer's plan.
+   */
+  frame: z.array(z.strictObject({ where: z.string(), problem: z.string().min(1) })).optional(),
 });
 
 /** The working files, by name. The order is the pipeline's. */

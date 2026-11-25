@@ -38,6 +38,10 @@ one round (`pipeline/loops.ts`); after that the reader decides whether to go aga
   `comment` with why, rather than rewriting working code to satisfy it. A fix that touches more than the finding's
   own lines and their tests is usually one to file.
 
+- **Don't edit the PR's description**: that's outward-facing, and is the reader's. If a fix leaves it out of date (it
+  names an old test, a dropped option), say what it should now say in that finding's `detail`, so the reader can
+  update it.
+
 ## Write `outcomes.json`
 
 ```json

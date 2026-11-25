@@ -22,6 +22,25 @@ const findSpans = (path: string, hunk: Hunk, preferences: SpanPreferences, fileT
   findSpansWith(path, hunk, preferences, fileText, syntax);
 
 describe("findSpans", () => {
+  it("breaks a run of imports where removed lines sit between two, so the removed code isn't folded with them", () => {
+    const hunk: Hunk = {
+      context: "",
+      lines: [
+        ["+", null, 1, 'import { a } from "./a";'],
+        ["+", null, 2, 'import { b } from "./b";'],
+        ["-", 3, null, "const plugin = {"],
+        ["-", 4, null, '  name: "reading-log",'],
+        ["-", 5, null, "};"],
+        ["+", null, 3, 'import { c } from "./c";'],
+        ["+", null, 4, 'import { d } from "./d";'],
+      ],
+    };
+    expect(findSpans("vite.config.ts", hunk, DEFAULT_SPAN_PREFERENCES).map((span) => [span.from, span.to])).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+  });
+
   it("summarises imports, a type with its fields, and a long object with its keys", () => {
     const hunk = added(
       'import { a } from "./a";',

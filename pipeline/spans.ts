@@ -48,6 +48,13 @@ export function findSpans(
   const hunkLines: NewLine[] = hunk.lines.flatMap(([sign, , number, text]) =>
     sign !== "-" && number !== null ? [{ number, text }] : [],
   );
+  // New lines straight after removed ones: a span is a range of new lines, so one running across them would fold the
+  // removed lines too (#163 hid a whole removed plugin under "6 import lines"). A run of imports breaks there.
+  const afterRemoved = new Set(
+    hunk.lines.flatMap(([sign, , number], index) =>
+      sign !== "-" && number !== null && hunk.lines[index - 1]?.[0] === "-" ? [number] : [],
+    ),
+  );
   // Imports by the regex only where no parser can read the file (no grammar for it, or too long); otherwise by one.
   // The regex's guess at imports, for when the file can't be parsed: worked out only then.
   const byRegex = (): Span[] => {
@@ -56,7 +63,7 @@ export function findSpans(
       path,
       hunkLines.map((line) => line.text),
     );
-    return importSpans(hunkLines, (_, index) => guessed[index]!);
+    return importSpans(hunkLines, (_, index) => guessed[index]!, afterRemoved);
   };
   // The whole file when it is given and not too long to parse; otherwise the hunk's own lines.
   const whole = fileText !== undefined && fileText.length <= LONGEST_PARSED;
@@ -73,11 +80,6 @@ export function findSpans(
   const signs = new Map(
     hunk.lines.flatMap(([sign, , number]) => (sign !== "-" && number !== null ? [[number, sign] as const] : [])),
   );
-  const afterRemoved = new Set(
-    hunk.lines.flatMap(([sign, , number], index) =>
-      sign !== "-" && number !== null && hunk.lines[index - 1]?.[0] === "-" ? [number] : [],
-    ),
-  );
   const editedInside = (span: Span) => {
     const numbers = Array.from({ length: span.to - span.from + 1 }, (_, offset) => span.from + offset);
     const removedInside = numbers.some((number) => number > span.from && afterRemoved.has(number));
@@ -86,7 +88,9 @@ export function findSpans(
     return removedInside || (kept && added);
   };
   const importNumbers = new Set([...parsed.importRows].map((row) => lines[row]!.number));
-  const imports = preferences.imports ? importSpans(hunkLines, (line) => importNumbers.has(line.number)) : [];
+  const imports = preferences.imports
+    ? importSpans(hunkLines, (line) => importNumbers.has(line.number), afterRemoved)
+    : [];
   const spanOf = (node: SyntaxNode): Span | null => {
     const found = node.described;
     if (found === null) return null;
@@ -116,8 +120,12 @@ export function findSpans(
   return [...imports, ...runsOfTypes(found, lines)].sort((a, b) => a.from - b.from);
 }
 
-/** Runs of import lines, at least two long. */
-function importSpans(lines: NewLine[], isImport: (line: NewLine, index: number) => boolean): Span[] {
+/** Runs of import lines, at least two long, broken where removed lines sit between two (`breaksBefore`). */
+function importSpans(
+  lines: NewLine[],
+  isImport: (line: NewLine, index: number) => boolean,
+  breaksBefore: Set<number>,
+): Span[] {
   return lines
     .reduce<{ from: number; to: number; count: number }[]>((runs, line, index) => {
       if (!isImport(line, index)) return runs;
@@ -126,7 +134,8 @@ function importSpans(lines: NewLine[], isImport: (line: NewLine, index: number) 
       return last !== undefined &&
         previous !== undefined &&
         last.to === previous.number &&
-        isImport(previous, index - 1)
+        isImport(previous, index - 1) &&
+        !breaksBefore.has(line.number)
         ? [...runs.slice(0, -1), { ...last, to: line.number, count: last.count + 1 }]
         : [...runs, { from: line.number, to: line.number, count: 1 }];
     }, [])

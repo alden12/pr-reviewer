@@ -32,6 +32,9 @@ or section, the defaults: nothing assumed beyond this prompt) and the reviewed r
    with no hint (`› ...` above it) should have one; a hint that only repeats its line should go.
 7. **Findings sit where they are about**, and nothing that asks for the reader is behind a fold.
 
+To trace a problem back to the step that made it, you may also read `narrative.json` (headings, sections, hints),
+`folds.json` (folds and spans), `findings.json` and `review.json` in the same folder.
+
 ## Write `proofread.json`
 
 ```json
@@ -42,12 +45,18 @@ or section, the defaults: nothing assumed beyond this prompt) and the reviewed r
       "problem": "what is wrong, and what it should be instead",
       "back": "judge"
     }
-  ]
+  ],
+  "frame": [{ "where": "the file tree", "problem": "\"1 decisions\": the count's noun doesn't agree" }]
 }
 ```
 
+- **`where`**: the file's path as `view.md` heads it, then the heading or line in quotes, as above. Never shorten a
+  path.
+
 - **`back`** is the step whose file is to blame: `judge` for what folds and what spans say (folds.json), `narrate`
   for headings, sections, hints, whys and the reading order (narrative.json), `review` for a finding in the wrong place.
+- **`frame`**, optional: what is wrong with the app or `view.md` itself (a count's wording, an empty card, a layout
+  fault), which no step's file is to blame for. These don't go back; the run prints them to be filed.
 - Be concrete: name the lines or the span, and say what it should be. The step it goes back to fixes exactly what
   you wrote.
 - **An empty list means it reads right.** Don't raise taste for its own sake: the bar is that the reader would
