@@ -9,7 +9,7 @@ import { Home } from "./ui/Home";
 import { RunInProgress, type RunState } from "./ui/RunInProgress";
 import { clearReopened } from "./ui/useRun";
 import { newestFirst, summaryOf, type ReviewSummary } from "./inbox/rows";
-import { inPane, paneBack } from "./ui/pane";
+import { inPane, paneBack, writeToken } from "./ui/pane";
 import "./ui/styles.css";
 
 /**
@@ -138,13 +138,16 @@ async function showReview(name: string, annotations: unknown): Promise<void> {
     return;
   }
   const review = loaded;
+  const token = writeToken();
   // What the reader opens and folds back, logged by the server beside a local review (KNOW-4).
   const record =
     served && library.isLocal(name)
       ? (event: ReadingEvent) =>
+          // Inside attraverso's viewer a write takes its token; opened there with none (a link pasted in), the log
+          // is refused, which costs only this reading log, so it is let go quietly.
           void fetch(`api/reading/${encodeURIComponent(name)}`, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", ...(token ? { "x-apm-token": token } : {}) },
             body: JSON.stringify(event),
           })
       : undefined;

@@ -37,6 +37,16 @@ export function cameFrom(): string | null {
 }
 
 /**
+ * The viewer's write token, from the page this was opened from (`cameFrom`, which carries it as `t=`): inside
+ * attraverso's viewer the reviewer's writes (the reading log) need it as core's own do. None when opened any other way,
+ * which the standalone server and the dev server don't ask for.
+ */
+export const writeToken = (): string | null => {
+  const back = cameFrom();
+  return back === null ? null : new URL(back, window.location.origin).searchParams.get("t");
+};
+
+/**
  * Where a review's back link goes when it was opened from the pane: the viewer with the pane open, which the pane's
  * page kept (`cameFrom`; the iframe shares the window's session storage, being the same origin). Null for a review
  * opened any other way, whose link stays this app's home page.
