@@ -93,6 +93,12 @@ describe("the home page's rows", () => {
     ]);
   });
 
+  it("finds a PR's review whatever case the checkout's remote spells the repo in", () => {
+    // The remote says Me/App; the review, from GitHub, says me/app.
+    const [row] = rowsOf(inboxOf([pr(2, { repo: "Me/App" })]), [summary("app-2", 2, { commit: "head2" })]);
+    expect(row!.review.kind).toBe("current");
+  });
+
   it("says a first run still going is running, not a review to open, and a later round's has one", () => {
     // A first run: pr.json and state.json, no review.json yet, so no summary; it opens on the run's step.
     const [first] = rowsOf(inboxOf([pr(1)], [local("app-1", 1, { step: "review" })]), []);
@@ -319,7 +325,8 @@ describe("the inbox's GitHub half", () => {
       ["me/app#3", null],
       ["me/else#4", pull({ state: "open" })],
     ]);
-    const joined = joinReviews([...folders, folder("other", "me/else", 4)], pulls, ["me/app"]);
+    // Ticked as the remote spells it, which needn't be the case GitHub (and so a review) uses.
+    const joined = joinReviews([...folders, folder("other", "me/else", 4)], pulls, ["Me/App"]);
     expect(joined.map((review) => [review.name, review.prState, review.closedAt])).toEqual([
       ["merged", "merged", "2026-11-04T00:00:00Z"],
       ["closed", "closed", "2026-11-03T00:00:00Z"],

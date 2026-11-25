@@ -129,7 +129,13 @@ export interface Row {
   mine: boolean;
 }
 
-const keyOf = (repo: string, number: number) => `${repo}#${number}`;
+/**
+ * A repo's name as GitHub matches it, ignoring case: a checkout's remote may spell `Company/Android` where GitHub (and
+ * so a review) says `company/android`, and an exact comparison then lost every review of it on the home page.
+ */
+export const repoKey = (repo: string): string => repo.toLowerCase();
+
+const keyOf = (repo: string, number: number) => `${repoKey(repo)}#${number}`;
 
 /**
  * A PR's review: its newest local run still going, else its newest review, current when it reviewed the head the PR is
@@ -208,7 +214,7 @@ export const filterRows = (rows: Row[], { everything, author, repo, bots }: Filt
     (row) =>
       (everything || involvesMe(row)) &&
       (author === null || row.pr.author === author) &&
-      (repo === null || row.pr.repo === repo) &&
+      (repo === null || repoKey(row.pr.repo) === repoKey(repo)) &&
       (bots || author !== null || !isBot(row.pr.author)),
   );
 

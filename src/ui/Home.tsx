@@ -480,15 +480,6 @@ export function Home({ reviews, names }: { reviews: ReviewSummary[]; names: stri
               name={(author) => (author === inbox.me ? "me" : author)}
               onChoose={(author) => setFilters({ ...filters, author })}
             />
-            {options.repos.length > 1 && (
-              <FilterChips
-                label="Repo"
-                values={options.repos}
-                chosen={filters.repo}
-                name={(repo) => repo.split("/")[1] ?? repo}
-                onChoose={(repo) => setFilters({ ...filters, repo })}
-              />
-            )}
             {options.bots > 0 && filters.author === null && (
               <div className="chips">
                 <span className="chips-label">Bots</span>

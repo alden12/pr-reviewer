@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import type { Inbox, LocalReview, OpenPr, Since } from "../src/inbox/rows.ts";
+import { repoKey, type Inbox, type LocalReview, type OpenPr, type Since } from "../src/inbox/rows.ts";
 
 const run = promisify(execFile);
 
@@ -261,7 +261,7 @@ export function joinReviews(
   repos: string[],
 ): LocalReview[] {
   return folders
-    .filter((folder) => repos.includes(folder.repo))
+    .filter((folder) => repos.some((repo) => repoKey(repo) === repoKey(folder.repo)))
     .flatMap((folder): LocalReview[] => {
       const pull = pulls.get(`${folder.repo}#${folder.number}`);
       if (!pull) return [];
@@ -328,7 +328,10 @@ export async function loadInbox(reviewRoots: string[], clone: string, chosen: st
   const [me, found] = await Promise.all([whoAmI(), listRepos(clone)]);
   const repos = found.repos.filter((repo) => chosen.includes(repo));
   // Past reviews follow the same repos as the open list.
-  const folders = reviewFolders(reviewRoots).filter((folder) => repos.includes(folder.repo));
+  // By GitHub's matching, ignoring case (`repoKey`): a remote's spelling and a review's can differ.
+  const folders = reviewFolders(reviewRoots).filter((folder) =>
+    repos.some((repo) => repoKey(repo) === repoKey(folder.repo)),
+  );
   const keys = [...new Set(folders.map((folder) => `${folder.repo}#${folder.number}`))];
   // Beside the open list rather than after it, so they add no round: a settled PR costs nothing after its first load.
   const [{ open, more }, looked] = await Promise.all([
