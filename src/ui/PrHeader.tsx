@@ -141,17 +141,17 @@ export function PrHeader() {
             ? "1 commit after the review wasn't"
             : `${pr.notReReviewed.length} commits after the review weren't`}{" "}
           reviewed again: <span className="mono">{pr.notReReviewed.join(", ")}</span>. The run stops after one round of
-          re-review, so whether to go again is yours:
+          re-review, so whether to go again is yours (the command is under View and commands).
         </p>
-      )}
-      {pr.notReReviewed && pr.notReReviewed.length > 0 && (
-        <CopyCommand label="Re-review them:" command={reReviewCommand()} />
       )}
       {/* What the reader rarely needs once set: tucked away, out of the way of what the review found. */}
       <details className="view-settings">
         <summary>View and commands</summary>
         <ViewSwitches />
         <CopyCommand label="Try it:" command={pr.tryIt} />
+        {pr.notReReviewed && pr.notReReviewed.length > 0 && (
+          <CopyCommand label="Re-review them:" command={reReviewCommand()} />
+        )}
       </details>
     </section>
   );
