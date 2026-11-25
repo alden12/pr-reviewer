@@ -23,6 +23,8 @@ export interface AssembleInput {
   changedSinceReview?: Record<string, string[]>;
   /** When the review was put together (ISO time), for listing reviews newest first. Given, so a test stays fixed. */
   reviewedAt?: string;
+  /** The commit a person said the review starts from (`--since`): the review covers from there to the head. */
+  coveredFrom?: string;
 }
 
 type Finding = Artefact<"findings">["findings"][number];
@@ -90,6 +92,7 @@ export function assemble({
   notReReviewed = [],
   changedSinceReview = {},
   reviewedAt,
+  coveredFrom,
 }: AssembleInput): Artefact<"review"> {
   const placed = findings.findings.map((finding) => ({ finding, placed: place(finding, outcomes, onNext) }));
   // Headings from the narrative, folds from `folds.json`; a file the narrative left unheaded still folds, under its
@@ -125,6 +128,7 @@ export function assemble({
       ...(notReReviewed.length > 0 ? { notReReviewed } : {}),
       ...(Object.keys(changedSinceReview).length > 0 ? { changedSinceReview } : {}),
       ...(reviewedAt ? { reviewedAt } : {}),
+      ...(coveredFrom ? { coveredFrom } : {}),
       files: pr.files,
       added: pr.added,
       removed: pr.removed,

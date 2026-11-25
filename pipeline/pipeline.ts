@@ -46,6 +46,8 @@ export interface Context {
   sinceReview?: () => SinceReview;
   /** The PR's head on GitHub now, for the pin check; null when it cannot be asked. */
   liveHead: () => string | null;
+  /** The commit a person said this review starts from (`--since`), when they did. */
+  coveredFrom?: string;
 }
 
 /** What a run remembers from the ones before it (`state.json`), as a step's brief sees it. */
@@ -355,7 +357,7 @@ export const pipeline = {
     by: "code",
     does: "Put review.json together from the files above",
     writes: ["review"],
-    run: async ({ work, clone, plan, sinceReview }) => {
+    run: async ({ work, clone, plan, sinceReview, coveredFrom }) => {
       const outcomes = work.has("outcomes") && work.read("pr").mine ? work.read("outcomes") : null;
       const findings = work.read("findings");
       const keys = findings.findings.flatMap((finding) => (finding.item ? [finding.item.split(":")[0]!] : []));
@@ -376,6 +378,7 @@ export const pipeline = {
           // the cap), for its header to say so: code no agent read is never shown as if one had.
           changedSinceReview: filesChangedBy(clone, since ? notLookedAt(since.commits, since.rounds) : []),
           reviewedAt: new Date().toISOString(),
+          ...(coveredFrom ? { coveredFrom } : {}),
         }),
       );
       return "review.json written";

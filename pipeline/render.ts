@@ -101,6 +101,9 @@ export function renderReview(review: Review): string {
   const { pr, verdict, steps, decisions, fixed, planned, comments, tests, notForReview } = review.annotations;
   const header = [
     `# ${pr.title} (#${pr.number})`,
+    ...(pr.coveredFrom
+      ? [`reviews only ${pr.coveredFrom.slice(0, 7)}..${(pr.commit ?? "head").slice(0, 7)}, not the whole PR`]
+      : []),
     ``,
     pr.gist,
     ``,

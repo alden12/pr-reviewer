@@ -10,7 +10,7 @@
  * `.attraverso/reviews/<name>/` beside the plan (`paths.ts`). From source it runs with vite-node, which compiles core's
  * library in; the package runs its build (`dist/pipeline/run.js`) on plain Node.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -41,14 +41,15 @@ const command = (args: string[]) => `${RUNS_BUILT ? `npx -y @traverso/pr-reviewe
 const USAGE = (steps: string[]) =>
   [
     "usage: pr-reviewer <verb> ...",
-    "  start <pr> [--clone <path>] [--name <name>] [--project <key>]",
+    "  start <pr> [--clone <path>] [--name <name>] [--project <key>] [--since <sha>]",
     "        <pr>: its number (in the repo run from), owner/repo#123, or its URL. Run from the folder holding the plan.",
     "        --clone: the checkout to read the diff from, when several hold the repo (a clone and its worktrees)",
     "        --name: the review's name, <repo>-<pr> by default; --project: the plan's project whose rules apply",
+    "        --since: review only the commits after <sha>, building on the review before (its header says the range)",
     "  check <name>                  check the agent step's files, without moving on (read-only: for that agent)",
     "  done <name>                   the agent step's files are written: check them, carry on (the driving session)",
     "  status <name>                 where a run is, and its history",
-    "  back <name> <step>            go back to a step by hand",
+    "  back <name> <step> [--since <sha>]  go back to a step by hand; --since as for start",
     "  serve                         the reviewer's app and its server, from the plan's folder (bin/pr-reviewer)",
     "  install-skill [--global] [--force]",
     "        put the review-pr skill where a session here (or, --global, anywhere) finds it; --force replaces one",
@@ -101,6 +102,7 @@ const runnerFor = (name: string, dir: string): Runner => ({
     ...(state.plan ? { plan: state.plan } : {}),
     number: state.number,
     ...(state.project ? { project: state.project } : {}),
+    ...(state.coveredFrom ? { coveredFrom: state.coveredFrom } : {}),
     sinceReview: () => {
       const work = workspace(dir);
       const head = work.has("pr") ? work.read("pr").headCommit : "";
@@ -116,6 +118,26 @@ const runnerFor = (name: string, dir: string): Runner => ({
   log: (line) => console.log(line),
 });
 
+/**
+ * The state with the review starting from `since` (`--since`): the head it builds on, so the review step reads only the
+ * commits after it, and the range the review's header shows. Refused when the clone doesn't have the commit, and said
+ * (not recorded as a range) when there is no earlier review to build on, since then the whole PR is reviewed anyway.
+ */
+function startingFrom(state: ReviewState, dir: string, since: string): ReviewState {
+  const resolved = spawnSync("git", ["rev-parse", "--verify", `${since}^{commit}`], {
+    cwd: state.clone,
+    encoding: "utf8",
+  });
+  if (resolved.status !== 0) throw new Error(`--since ${since}: no such commit in ${state.clone}`);
+  const sha = resolved.stdout.trim();
+  if (!workspace(dir).has("findings")) {
+    console.log(`--since ${sha.slice(0, 7)}: no earlier review to build on, so the whole PR is reviewed`);
+    return state;
+  }
+  console.log(`Reviewing only the commits after ${sha.slice(0, 7)}`);
+  return { ...state, reviewedHead: sha, coveredFrom: sha };
+}
+
 const isStep = (value: string): value is StepId => (STEP_IDS as string[]).includes(value);
 
 async function main(): Promise<void> {
@@ -127,6 +149,7 @@ async function main(): Promise<void> {
       project: { type: "string" },
       global: { type: "boolean" },
       force: { type: "boolean" },
+      since: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -172,6 +195,7 @@ async function main(): Promise<void> {
             ...(earlier.reviewedHead ? { reviewedHead: earlier.reviewedHead } : {}),
           },
     );
+    if (values.since !== undefined) saveState(dir, startingFrom(loadState(dir), dir, values.since));
     // A start opens a new count of re-review rounds (loops.ts).
     saveState(dir, logged(loadState(dir), "start", "started", { reset: true }));
     console.log(`Reviewing #${number} in ${clone} as ${name}`);
@@ -221,8 +245,9 @@ async function main(): Promise<void> {
   }
   if (verb === "back" && target !== undefined && extra !== undefined && isStep(extra)) {
     const dir = dirOf(target);
+    const from = values.since === undefined ? loadState(dir) : startingFrom(loadState(dir), dir, values.since);
     saveState(dir, {
-      ...logged(loadState(dir), extra, "back by hand", { reset: true }),
+      ...logged(from, extra, "back by hand", { reset: true }),
       at: extra,
       waiting: false,
       problems: [],

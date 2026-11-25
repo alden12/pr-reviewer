@@ -308,6 +308,9 @@ describe("assemble", () => {
     const base = { pr, findings: { files: {}, findings: [] }, folds, narrative, outcomes: {}, onNext: () => false };
     expect(assemble({ ...base, notReReviewed: ["abc1234"] }).pr.notReReviewed).toEqual(["abc1234"]);
     expect(assemble(base).pr.notReReviewed).toBeUndefined();
+    // A review asked to start from a commit (--since) says so, so it isn't read as a review of the whole PR.
+    expect(assemble({ ...base, coveredFrom: "abc1234" }).pr.coveredFrom).toBe("abc1234");
+    expect(assemble(base).pr.coveredFrom).toBeUndefined();
   });
 
   it("lists an open test gap with the tests, and a fixed one as fixed", () => {

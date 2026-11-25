@@ -172,6 +172,8 @@ export const reviewSchema = z.strictObject({
     changedSinceReview: z.record(z.string(), z.array(z.string())).optional(),
     /** When the pipeline put the review together (ISO time): the lists of reviews put the newest first. */
     reviewedAt: z.string().optional(),
+    /** The commit the review was asked to start from (`--since`): it covers `coveredFrom..commit`, not the whole PR. */
+    coveredFrom: z.string().optional(),
     /** The PR's own totals, counted from the diff by the pipeline. */
     files: z.number().int(),
     added: z.number().int(),

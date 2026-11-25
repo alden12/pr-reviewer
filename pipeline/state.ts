@@ -50,6 +50,12 @@ export const stateSchema = z.strictObject({
    * earlier findings, unless the branch was rewritten.
    */
   reviewedHead: z.string().optional(),
+  /**
+   * The commit a person said the review starts from (`--since <sha>` on `start` or `back`): the review reads only the
+   * commits after it, building on the findings before, and its header says which range it covers so a partial review
+   * is never read as a whole one. Kept until a `start` without it.
+   */
+  coveredFrom: z.string().optional(),
 });
 export type ReviewState = z.infer<typeof stateSchema>;
 

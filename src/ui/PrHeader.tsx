@@ -42,6 +42,14 @@ export function PrHeader() {
           Merges <span className="branch">{pr.head}</span> into <span className="branch">{pr.base}</span>
         </span>
         <span>{pr.files} files</span>
+        {pr.coveredFrom && (
+          <span className="covered" title="This pass was asked to review only the commits after the first one named">
+            reviews only{" "}
+            <code>
+              {pr.coveredFrom.slice(0, 7)}..{(pr.commit ?? "head").slice(0, 7)}
+            </code>
+          </span>
+        )}
         <span>
           <span className="plus">+{pr.added}</span> <span className="minus">−{pr.removed}</span>
         </span>
