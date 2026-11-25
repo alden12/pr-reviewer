@@ -105,12 +105,44 @@ if (running !== null && requested !== null) {
     ),
   );
 } else {
-  const review = loadReview(diff, files.annotations);
+  void showReview(chosen!, files.annotations);
+}
+
+/**
+ * The chosen review, or, when it doesn't fit its diff, the run rebuilding it (a run between refetch and assemble), or
+ * failing that a line saying it is out of step, rather than a thrown error and a blank page.
+ */
+async function showReview(name: string, annotations: unknown): Promise<void> {
+  const loaded = (() => {
+    try {
+      return loadReview(diff, annotations);
+    } catch {
+      return null;
+    }
+  })();
+  if (loaded === null) {
+    const run = served ? ((await ask(`api/run/${encodeURIComponent(name)}`)) as RunState | null) : null;
+    document.title = "Review being rebuilt";
+    root.render(
+      <StrictMode>
+        {run === null ? (
+          <p className="load-error">
+            This review doesn't match its diff yet, which happens while a run is rebuilding it. Reload once the run
+            finishes.
+          </p>
+        ) : (
+          <RunInProgress name={name} run={run} />
+        )}
+      </StrictMode>,
+    );
+    return;
+  }
+  const review = loaded;
   // What the reader opens and folds back, logged by the server beside a local review (KNOW-4).
   const record =
-    served && library.isLocal(chosen!)
+    served && library.isLocal(name)
       ? (event: ReadingEvent) =>
-          void fetch(`api/reading/${encodeURIComponent(chosen!)}`, {
+          void fetch(`api/reading/${encodeURIComponent(name)}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(event),

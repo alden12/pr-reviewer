@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { checkReview, foldedRuns, foldReason, loadReview, type Review } from "../../src/review/model.ts";
 import { commentMarks } from "../../src/review/comments.ts";
-import { hashOf, type Workspace } from "../artefacts.ts";
+import { hashOf, type Artefact, type Workspace } from "../artefacts.ts";
 import { MAX_MOVES, MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
 import type { StepId } from "../pipeline.ts";
 
@@ -129,6 +129,58 @@ export function unsignposted(review: Review): Problem[] {
   );
 }
 
+/** Words in a span's summary that are only its frame, not a name in the code. */
+const FRAME_WORDS = new Set(["types", "import", "imports", "lines", "line", "more", "and", "const", "let", "export"]);
+
+/**
+ * Sections that name what a fold below them hides (the declaration, or two or more of its keys): a heading about a type
+ * means the type should show (Reading preferences), so the span goes back to the judge to unfold. The judge folds
+ * before narrate writes headings, so only a step after both can see it.
+ */
+export function headedFolds(work: Workspace): Problem[] {
+  if (!work.has("narrative")) return [];
+  const folds = work.read("folds");
+  const { blocks } = work.read("narrative");
+  return Object.entries(blocks).flatMap(([path, headings]) =>
+    headings.flatMap((heading, hunkIndex) =>
+      (folds[path]?.[hunkIndex]?.spans ?? []).flatMap((span) => {
+        const names = [...span.summary.matchAll(/[A-Za-z_$][\w$]*/g)]
+          .map(([word]) => word)
+          .filter((word) => word.length > 2 && !FRAME_WORDS.has(word));
+        const [name, ...keys] = names;
+        const said = (text: string, word: string) =>
+          new RegExp(`(^|[^\\w$])${word.replace(/\$/g, "\\$")}([^\\w$]|$)`).test(text);
+        return (heading.sections ?? [])
+          .filter((section) => section.line >= span.from && section.line <= span.to)
+          .filter((section) => {
+            const text = `${section.title} ${section.why ?? ""}`;
+            return (name !== undefined && said(text, name)) || keys.filter((key) => said(text, key)).length >= 2;
+          })
+          .map((section) => ({
+            problem: `${path} line ${section.line}: the section "${section.title}" is about what the span ${span.from}-${span.to} folds (${span.summary}); show it`,
+            back: "judge" as const,
+          }));
+      }),
+    ),
+  );
+}
+
+/** A finding or decision anchored in a file listed as not for review, which draws no diff, so it can't be seen. */
+export const hiddenAnchors = (review: Artefact<"review">): Problem[] => {
+  const unread = new Set(review.notForReview.map((entry) => entry.path));
+  return [
+    ...review.comments.map((comment) => ({ path: comment.path, title: comment.title, kind: "finding" })),
+    ...review.decisions.flatMap((decision) =>
+      decision.path === undefined ? [] : [{ path: decision.path, title: decision.title, kind: "decision" }],
+    ),
+  ]
+    .filter((anchor) => unread.has(anchor.path))
+    .map((anchor) => ({
+      problem: `${anchor.path} holds the ${anchor.kind} "${anchor.title}" but is listed as not for review, which shows no diff: put it in a step`,
+      back: "narrate" as const,
+    }));
+};
+
 /** Which step's file a `checkReview` message is about. Anchors come from findings; the rest is the narrative's. */
 export const ownerOf = (message: string): StepId => (/^(comment|decision) "/.test(message) ? "review" : "narrate");
 
@@ -155,6 +207,8 @@ export function checkWorkspace(
     .filter((entry) => placed.has(entry.path))
     .map((entry) => ({ problem: `${entry.path} is both in the review and not for review`, back: "narrate" as const }));
   const unreviewedCommits = sinceProblems(since);
+  const anchoredUnread = hiddenAnchors(review);
+  const headed = headedFolds(work);
   const pin = [
     ...(liveHead === null || liveHead === pr.headCommit
       ? []
@@ -191,5 +245,15 @@ export function checkWorkspace(
     : [];
   // Only once the review fits its diff, since drawing it needs that.
   const signposts = fit.length === 0 ? unsignposted(loadReview(diff, review)) : [];
-  return [...pin, ...unreviewedCommits, ...unreviewed, ...fit, ...unplacedButNoted, ...signposts, ...proofread];
+  return [
+    ...pin,
+    ...unreviewedCommits,
+    ...unreviewed,
+    ...fit,
+    ...unplacedButNoted,
+    ...anchoredUnread,
+    ...headed,
+    ...signposts,
+    ...proofread,
+  ];
 }

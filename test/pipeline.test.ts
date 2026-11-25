@@ -11,6 +11,7 @@ import {
   headingsFit,
   STEP_IDS,
   type AgentStep,
+  dropStaleReview,
   refetched,
   type Context,
   type Step,
@@ -34,7 +35,14 @@ import { rulesIn } from "../pipeline/plan.ts";
 import { classify, DEFAULT_RULES, globToRegExp } from "../pipeline/rules.ts";
 import { following, loadState, proofreadSendBacks, saveState, type ReviewState } from "../pipeline/state.ts";
 import { assemble } from "../pipeline/steps/assemble.ts";
-import { checkWorkspace, LONG_BLOCK, unsignposted, type SinceReview } from "../pipeline/steps/check.ts";
+import {
+  checkWorkspace,
+  headedFolds,
+  hiddenAnchors,
+  LONG_BLOCK,
+  unsignposted,
+  type SinceReview,
+} from "../pipeline/steps/check.ts";
 import { loadReview } from "../src/review/model.ts";
 import { foldByRules } from "../pipeline/steps/fold.ts";
 import { baseOf, isMine } from "../pipeline/steps/fetch.ts";
@@ -374,6 +382,47 @@ describe("check", () => {
 
   it("passes a review that fits, covers every file, and is of the head", () => {
     expect(checkWorkspace(setUp(), pr.headCommit)).toEqual([]);
+  });
+
+  it("sends a section naming what a fold under it hides back to the judge, to show it", () => {
+    const work = setUp();
+    const span = { from: 2, to: 3, kind: "types", summary: "Syntax: covers, parse" };
+    work.write("folds", { "src/a.ts": [{ fold: null, source: "default", spans: [span] }] });
+    const heading = (title: string) => ({
+      ...narrative,
+      blocks: { "src/a.ts": [{ title: "The syntax", sections: [{ line: 2, title }] }] },
+    });
+    work.write("narrative", heading("What a step gets from loading: covers(path) and parse(path, source)"));
+    expect(headedFolds(work).map((problem) => problem.back)).toEqual(["judge"]);
+    work.write("narrative", heading("What a step gets from loading a grammar"));
+    expect(headedFolds(work)).toEqual([]);
+    work.write("narrative", heading("The Syntax every step is handed"));
+    expect(headedFolds(work)).toHaveLength(1);
+  });
+
+  it("drops the last pass's review.json once refetch has moved the diff on, and keeps it when it hasn't", () => {
+    const work = setUp();
+    dropStaleReview(work);
+    expect(work.has("review")).toBe(true);
+    work.write("pr", { ...work.read("pr"), diffHash: "moved" });
+    dropStaleReview(work);
+    expect(work.has("review")).toBe(false);
+  });
+
+  it("sends a finding in a file listed as not for review back to narrate, to put it in a step", () => {
+    const review = setUp().read("review");
+    const comment = {
+      id: "c",
+      kind: "nit" as const,
+      title: "A stale id",
+      recommendation: "",
+      path: "attraverso.yaml",
+      match: "id",
+      body: "",
+    };
+    expect(hiddenAnchors({ ...review, comments: [comment] })).toEqual([]);
+    const hidden = { ...review, comments: [comment], notForReview: [{ path: "attraverso.yaml", why: "the plan" }] };
+    expect(hiddenAnchors(hidden).map((problem) => problem.back)).toEqual(["narrate"]);
   });
 
   it("sends a review of an older head back to the start, so new commits are reviewed, and an unreviewed file to review", () => {

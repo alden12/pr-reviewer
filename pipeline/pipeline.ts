@@ -13,7 +13,7 @@
  * `run.ts` walks this list and records where a review is in `state.json` (`state.ts`).
  */
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkReview, findLine, loadReview } from "../src/review/model.ts";
 import { renderReview } from "./render.ts";
@@ -244,6 +244,15 @@ const frameNotes = (work: Context["work"]): string[] => {
 };
 
 /**
+ * A `review.json` from the last pass, once refetch has moved `diff.json` on: until assemble writes the new one the pair
+ * the app reads wouldn't fit (#170 threw "The review doesn't fit its diff" opened mid-run), so it goes, and the page
+ * shows the run in progress instead. Kept when the diff didn't change.
+ */
+export const dropStaleReview = (work: Workspace): void => {
+  if (work.has("review") && work.read("review").pr.diffHash !== work.read("pr").diffHash) rmSync(work.pathOf("review"));
+};
+
+/**
  * After refetch, what the check would send back to review, so judge, narrate and proofread never work on code the
  * review hasn't seen: new work pushed while the run went (the PR moving on), a fix that needs a round, a file no one
  * read. Otherwise the fetch's own line.
@@ -290,7 +299,11 @@ export const pipeline = {
     by: "code",
     does: "Fetch the diff again, so the review is of the final head",
     writes: ["pr", "diff"],
-    run: async (context) => refetched(context, await fetchStep(context)),
+    run: async (context) => {
+      const fetched = await fetchStep(context);
+      dropStaleReview(context.work);
+      return refetched(context, fetched);
+    },
   },
   fold: {
     by: "code",
