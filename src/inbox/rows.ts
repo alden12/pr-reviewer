@@ -296,7 +296,15 @@ export function reviewCommand(row: Row, here: string | null): string {
  */
 export const sinceSchema = z.strictObject({
   head: z.string(),
-  commits: z.array(z.strictObject({ sha: z.string(), subject: z.string(), url: z.string() })),
+  commits: z.array(
+    z.strictObject({
+      sha: z.string(),
+      subject: z.string(),
+      url: z.string(),
+      /** A merge on the branch: how many commits it brought in, which are not listed one by one. */
+      merged: z.number().int().optional(),
+    }),
+  ),
 });
 export type Since = z.infer<typeof sinceSchema>;
 

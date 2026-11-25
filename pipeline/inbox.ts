@@ -342,15 +342,48 @@ export async function loadInbox(reviewRoots: string[], clone: string, chosen: st
 export async function commitsSince(repo: string, number: number, reviewed: string): Promise<Since> {
   const pull = await gh<Pull>(`repos/${repo}/pulls/${number}`);
   if (pull.head.sha.startsWith(reviewed)) return { head: pull.head.sha, commits: [] };
-  const compare = await gh<{ commits: { sha: string; html_url: string; commit: { message: string } }[] }>(
-    `repos/${repo}/compare/${reviewed}...${pull.head.sha}`,
-  );
-  return {
-    head: pull.head.sha,
-    commits: compare.commits.map((each) => ({
-      sha: each.sha,
-      subject: each.commit.message.split("\n")[0]!,
-      url: each.html_url,
-    })),
+  const compare = await gh<{ commits: CompareCommit[] }>(`repos/${repo}/compare/${reviewed}...${pull.head.sha}`);
+  return { head: pull.head.sha, commits: branchOwn(compare.commits, pull.head.sha) };
+}
+
+/** A commit as GitHub's compare lists it. */
+export interface CompareCommit {
+  sha: string;
+  html_url: string;
+  parents: { sha: string }[];
+  commit: { message: string };
+}
+
+/**
+ * The branch's own commits among `commits`, oldest first, as `git rev-list --first-parent` would give them: a merge is
+ * one row saying how many commits it brought in, rather than each of them listed as if the PR had made it (#160 after a
+ * merge from master listed every master commit).
+ */
+export function branchOwn(commits: CompareCommit[], head: string): Since["commits"] {
+  const bySha = new Map(commits.map((each) => [each.sha, each]));
+  // Walk first parents from the head, while they are in the range.
+  const walk = (sha: string | undefined, found: CompareCommit[]): CompareCommit[] => {
+    const each = sha === undefined ? undefined : bySha.get(sha);
+    return each === undefined || found.length >= commits.length ? found : walk(each.parents[0]?.sha, [...found, each]);
   };
+  const own = walk(head, []).reverse();
+  const ownShas = new Set(own.map((each) => each.sha));
+  // What a merge brought: every commit in the range reachable from its other parents, not on the branch's own line.
+  const brought = (merge: CompareCommit): number => {
+    const reached = new Set<string>();
+    const visit = (sha: string): void => {
+      const each = bySha.get(sha);
+      if (each === undefined || reached.has(sha) || ownShas.has(sha)) return;
+      reached.add(sha);
+      each.parents.forEach((parent) => visit(parent.sha));
+    };
+    merge.parents.slice(1).forEach((parent) => visit(parent.sha));
+    return reached.size;
+  };
+  return own.map((each) => ({
+    sha: each.sha,
+    subject: each.commit.message.split("\n")[0]!,
+    url: each.html_url,
+    ...(each.parents.length > 1 ? { merged: brought(each) } : {}),
+  }));
 }

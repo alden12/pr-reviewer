@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  branchOwn,
   combinedChecks,
   joinReviews,
   mapLimited,
@@ -419,5 +420,30 @@ describe("a review's summary", () => {
     expect(read?.number).toBe(annotations.pr.number);
     expect(read?.verdict).toBe(annotations.verdict);
     expect(summaryOf("broken-1", { not: "a review" })).toBeUndefined();
+  });
+});
+
+describe("branchOwn", () => {
+  const commit = (sha: string, parents: string[], message = `commit ${sha}`) => ({
+    sha,
+    html_url: `https://github.com/o/r/commit/${sha}`,
+    parents: parents.map((parent) => ({ sha: parent })),
+    commit: { message },
+  });
+
+  it("lists the branch's own commits, and a merge as one row with how many it brought in", () => {
+    // reviewed (r) -> a, master's m1 and m2 merged in at M, then b.
+    const commits = [
+      commit("a", ["r"]),
+      commit("m1", ["base"]),
+      commit("m2", ["m1"]),
+      commit("M", ["a", "m2"], "Merge branch 'master'\n\nConflicts"),
+      commit("b", ["M"]),
+    ];
+    expect(branchOwn(commits, "b").map(({ sha, subject, merged }) => ({ sha, subject, merged }))).toEqual([
+      { sha: "a", subject: "commit a", merged: undefined },
+      { sha: "M", subject: "Merge branch 'master'", merged: 2 },
+      { sha: "b", subject: "commit b", merged: undefined },
+    ]);
   });
 });

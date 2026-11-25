@@ -51,6 +51,12 @@ export function SinceReview() {
               <code>{each.sha.slice(0, 7)}</code>
             </a>{" "}
             {each.subject}
+            {each.merged !== undefined && (
+              <span className="merged">
+                {" "}
+                (brought in {each.merged} {each.merged === 1 ? "commit" : "commits"})
+              </span>
+            )}
           </li>
         ))}
       </ul>
