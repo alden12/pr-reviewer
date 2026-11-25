@@ -298,7 +298,9 @@ html {
   position: sticky;
   top: 0;
   z-index: 5;
-  padding: 8px 0;
+  padding: 12px 0;
+  min-height: 52px;
+  box-sizing: border-box;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -1529,6 +1531,9 @@ tr.comment-row td {
 
 /* Back to the open PRs (or the list of reviews), first in the sticky toolbar so it is always in reach. */
 .toolbar .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--accent);
   font-weight: 600;
   text-decoration: none;
@@ -1664,7 +1669,7 @@ tr.comment-row td {
  */
 @media (max-width: 700px), (max-height: 500px) {
   .toolbar {
-    padding: 4px 0;
+    padding: 8px 0;
     gap: 6px;
     transition: transform 0.2s ease;
   }

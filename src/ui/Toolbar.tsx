@@ -21,6 +21,18 @@ function LeftToRead() {
   );
 }
 
+/**
+ * The back link's arrow, drawn rather than the `←` character, whose place in its line box varies by font and sat
+ * off centre beside the label.
+ */
+function BackArrow() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor">
+      <path d="M13 8H3M7 4 3 8l4 4" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** How far the page must move one way before the bar hides or comes back, so a jitter doesn't flicker it. */
 const SCROLL_SLACK = 12;
 
@@ -118,7 +130,8 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
       {home && (
         // The page with no review named: the open PRs in the dev server, the list of reviews in a build of several.
         <a className="back" href={homeHref ?? globalThis.location?.pathname ?? "./"}>
-          ← {home}
+          <BackArrow />
+          {home}
         </a>
       )}
       <span className="toolbar-note">
