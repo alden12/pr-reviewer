@@ -423,7 +423,9 @@ export function Home({ reviews, names }: { reviews: ReviewSummary[]; names: stri
           </a>
         )}
         <h1>Pull requests</h1>
-        {inbox && <span className="home-count">{needsYou > 0 ? `${needsYou} need you` : "nothing needs you"}</span>}
+        {inbox && (
+          <span className="home-count">{needsYou > 0 ? `${needsYou} waiting on you` : "no reviews requested"}</span>
+        )}
         {!fresh && last && !failure && <span className="home-count">updating, as of {ago(last.at)}…</span>}
         {fresh && refreshing && !failure && <span className="home-count">updating…</span>}
         <button
@@ -517,10 +519,6 @@ export function Home({ reviews, names }: { reviews: ReviewSummary[]; names: stri
               repo are, beside any of yours or asking for your review.
             </p>
           )}
-          <p className="home-note">
-            Review and Review again copy the command that starts the pipeline, until the app can start a Claude session
-            itself.
-          </p>
           <PastReviews inbox={inbox} reviews={reviews} />
         </>
       )}
