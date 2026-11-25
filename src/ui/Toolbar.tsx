@@ -23,6 +23,8 @@ function LeftToRead() {
 
 /** How far the page must move one way before the bar hides or comes back, so a jitter doesn't flicker it. */
 const SCROLL_SLACK = 12;
+/** How far down the page, in px, the bar may start hiding, so near the top of the page it always shows. */
+const HIDE_AFTER = 200;
 
 /**
  * On a small screen the bar hides while the reader scrolls down and comes back when they scroll up, so it costs no
@@ -35,7 +37,7 @@ function useHideOnScroll(): void {
     const onScroll = () => {
       const now = window.scrollY;
       if (Math.abs(now - last) < SCROLL_SLACK) return;
-      root.classList.toggle("bar-hidden", now > last && now > 200);
+      root.classList.toggle("bar-hidden", now > last && now > HIDE_AFTER);
       last = now;
     };
     window.addEventListener("scroll", onScroll, { passive: true });

@@ -282,6 +282,24 @@ export const foldedWhole = (review: Review, path: string): boolean => {
   );
 };
 
+/**
+ * The one row a file `foldedWhole` draws as, shared by the app and `view.md` so the two say the same: the fold kinds,
+ * the first two block titles, how many more there are, and how many blocks.
+ */
+export const foldedFileSummary = (
+  review: Review,
+  path: string,
+): { kinds: string[]; shown: string; more: string; blocks: number } => {
+  const blocks = review.annotations.blocks[path] ?? [];
+  const titles = [...new Set(blocks.map((block) => block.title).filter(Boolean))];
+  return {
+    kinds: [...new Set(blocks.flatMap((block) => (block.fold ? [block.fold] : [])))],
+    shown: titles.slice(0, 2).join("; "),
+    more: titles.length > 2 ? ` and ${titles.length - 2} more` : "",
+    blocks: blocks.length,
+  };
+};
+
 export function foldedRuns(review: Review, path: string, hunkIndex: number): FoldedRun[] {
   const hunk = review.files[path]?.hunks[hunkIndex];
   if (hunk === undefined) return [];

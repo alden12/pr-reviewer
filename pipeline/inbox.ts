@@ -368,22 +368,32 @@ export function branchOwn(commits: CompareCommit[], head: string): Since["commit
   };
   const own = walk(head, []).reverse();
   const ownShas = new Set(own.map((each) => each.sha));
-  // What a merge brought: every commit in the range reachable from its other parents, not on the branch's own line.
-  const brought = (merge: CompareCommit): number => {
+  // What a merge brought: every commit in the range reachable from its other parents, not on the branch's own line and
+  // not already brought by an earlier merge, so a second merge from master counts only what is new since the first.
+  const brought = (merge: CompareCommit, earlier: ReadonlySet<string>): Set<string> => {
     const reached = new Set<string>();
     const visit = (sha: string): void => {
       const each = bySha.get(sha);
-      if (each === undefined || reached.has(sha) || ownShas.has(sha)) return;
+      if (each === undefined || reached.has(sha) || ownShas.has(sha) || earlier.has(sha)) return;
       reached.add(sha);
       each.parents.forEach((parent) => visit(parent.sha));
     };
     merge.parents.slice(1).forEach((parent) => visit(parent.sha));
-    return reached.size;
+    return reached;
   };
+  // Oldest first, each merge's count excluding what the ones before it brought.
+  const { counts } = own.reduce(
+    (acc, each) => {
+      if (each.parents.length < 2) return acc;
+      const reached = brought(each, acc.seen);
+      return { seen: new Set([...acc.seen, ...reached]), counts: new Map([...acc.counts, [each.sha, reached.size]]) };
+    },
+    { seen: new Set<string>(), counts: new Map<string, number>() },
+  );
   return own.map((each) => ({
     sha: each.sha,
     subject: each.commit.message.split("\n")[0]!,
     url: each.html_url,
-    ...(each.parents.length > 1 ? { merged: brought(each) } : {}),
+    ...(each.parents.length > 1 ? { merged: counts.get(each.sha) ?? 0 } : {}),
   }));
 }

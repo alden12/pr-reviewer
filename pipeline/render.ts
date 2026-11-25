@@ -5,7 +5,7 @@
  * the app shows, not a second idea of it.
  */
 import { segmentHunk } from "../src/review/comments.ts";
-import { foldedRuns, foldedWhole, foldReason, type Review } from "../src/review/model.ts";
+import { foldedFileSummary, foldedRuns, foldedWhole, foldReason, type Review } from "../src/review/model.ts";
 
 const SIGN: Record<string, string> = { "+": "+", "-": "-", " ": " " };
 
@@ -23,13 +23,11 @@ function renderFile(review: Review, path: string): string[] {
   const heading = `### ${path}${changedSince ? ` (changed during review, by ${changedSince.join(", ")})` : ""}`;
   // Every block folded: one line, as the app draws it.
   if (foldedWhole(review, path)) {
-    const kinds = [...new Set(blocks.flatMap((block) => (block.fold ? [block.fold] : [])))];
-    const titles = [...new Set(blocks.map((block) => block.title).filter(Boolean))];
-    const more = titles.length > 2 ? ` and ${titles.length - 2} more` : "";
+    const summary = foldedFileSummary(review, path);
     return [
       heading,
       "",
-      `[…${kinds.join(", ")}] ${titles.slice(0, 2).join("; ")}${more} (${blocks.length} blocks, folded)`,
+      `[…${summary.kinds.join(", ")}] ${summary.shown}${summary.more} (${summary.blocks} blocks, folded)`,
     ];
   }
   return [

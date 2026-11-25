@@ -15,6 +15,22 @@ import { Toolbar } from "./Toolbar";
  * (once a frame, and again when scrolling settles) rather than from an observer's crossings, which a fast scroll
  * skips past and which never fire for the file being scrolled back into.
  */
+/** The page's scroll padding when the stylesheet gives none. */
+const SCROLL_PADDING_FALLBACK = 92;
+/** A file's own scroll margin, where a jump lands it below the scroll padding (styles.css). */
+const FILE_SCROLL_MARGIN = 16;
+/** A little more, for rounding. */
+const ROUNDING = 8;
+
+/**
+ * The line a file counts as read from: where a jump lands a file, and a little more, measured from the same padding so
+ * the file just jumped to is the one lit up, not the one before. A saved place is measured from it, and restored to it.
+ */
+const readingLine = (): number =>
+  (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || SCROLL_PADDING_FALLBACK) +
+  FILE_SCROLL_MARGIN +
+  ROUNDING;
+
 function useCurrentFile(review: Review): string | null {
   const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {
@@ -23,9 +39,7 @@ function useCurrentFile(review: Review): string | null {
       return element ? [{ path, element }] : [];
     });
     const measure = () => {
-      // Where a jump lands a file (the page's scroll padding, plus the file's 16px scroll margin), and a little more for
-      // rounding: measured from the same padding, so the file just jumped to is the one lit up, not the one before.
-      const line = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 92) + 16 + 8;
+      const line = readingLine();
       const above = elements.filter(({ element }) => element.getBoundingClientRect().top <= line);
       setCurrent(above.at(-1)?.path ?? elements[0]?.path ?? null);
       return { found: above.at(-1), line };
@@ -45,7 +59,9 @@ function useCurrentFile(review: Review): string | null {
     const back = place === null ? null : document.getElementById(fileId(place.path));
     if (place !== null && back !== null && window.scrollY === 0) {
       back.scrollIntoView({ block: "start" });
-      window.scrollBy(0, place.into);
+      // `into` is how far the reading line was into the file, so scroll by what is left once the jump has landed:
+      // scrolling by `into` alone ignored where the jump put the file, and drifted on every reload.
+      window.scrollBy(0, place.into - (readingLine() - back.getBoundingClientRect().top));
     }
     let frame = 0;
     let settle = 0;

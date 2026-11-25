@@ -163,3 +163,28 @@ export function sendBacksTo(state: ReviewState, step: string, head: string): num
   return state.history.slice(since + 1).filter((entry) => entry.sentBack?.to === step && entry.sentBack.head === head)
     .length;
 }
+
+/**
+ * The state with the review starting from `since` (`--since`): the head it builds on, so the review step reads only the
+ * commits after it, and the range the review's header shows. Refused when the clone doesn't have the commit, and said
+ * (not recorded as a range) when there is no earlier review to build on, since then the whole PR is reviewed anyway.
+ */
+export function startingFrom(
+  state: ReviewState,
+  work: Workspace,
+  since: string,
+  log: (line: string) => void = console.log,
+): ReviewState {
+  const resolved = spawnSync("git", ["rev-parse", "--verify", `${since}^{commit}`], {
+    cwd: state.clone,
+    encoding: "utf8",
+  });
+  if (resolved.status !== 0) throw new Error(`--since ${since}: no such commit in ${state.clone}`);
+  const sha = resolved.stdout.trim();
+  if (!work.has("findings")) {
+    log(`--since ${sha.slice(0, 7)}: no earlier review to build on, so the whole PR is reviewed`);
+    return state;
+  }
+  log(`Reviewing only the commits after ${sha.slice(0, 7)}`);
+  return { ...state, reviewedHead: sha, coveredFrom: sha };
+}

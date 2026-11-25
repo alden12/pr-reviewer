@@ -30,6 +30,7 @@ import {
   reReviewPlan,
   reReviewRounds,
   sendBacksTo,
+  startingFrom,
 } from "../pipeline/loops.ts";
 import { rulesIn } from "../pipeline/plan.ts";
 import { classify, DEFAULT_RULES, globToRegExp } from "../pipeline/rules.ts";
@@ -389,18 +390,48 @@ describe("check", () => {
 
   it("sends a section naming what a fold under it hides back to the judge, to show it", () => {
     const work = setUp();
-    const span = { from: 2, to: 3, kind: "types", summary: "Syntax: covers, parse" };
-    work.write("folds", { "src/a.ts": [{ fold: null, source: "default", spans: [span] }] });
+    const code = [
+      "import { load } from './load';",
+      "export interface Syntax extends Types {",
+      "  covers(path: string): boolean;",
+    ];
+    work.write("diff", [
+      {
+        path: "src/a.ts",
+        added: 3,
+        removed: 0,
+        hunks: [{ context: "", lines: code.map((text, index) => ["+", null, index + 1, text]) }],
+      },
+    ]);
+    const folding = (summary: string) => {
+      const span = { from: 2, to: 3, kind: "types", summary };
+      work.write("folds", { "src/a.ts": [{ fold: null, source: "default", spans: [span] }] });
+    };
     const heading = (title: string) => ({
       ...narrative,
       blocks: { "src/a.ts": [{ title: "The syntax", sections: [{ line: 2, title }] }] },
     });
-    work.write("narrative", heading("What a step gets from loading: covers(path) and parse(path, source)"));
+    folding("Syntax: covers, parse");
+    work.write("narrative", heading("What a step gets from loading: covers(path) and Syntax"));
     expect(headedFolds(work).map((problem) => problem.back)).toEqual(["judge"]);
     work.write("narrative", heading("What a step gets from loading a grammar"));
     expect(headedFolds(work)).toEqual([]);
     work.write("narrative", heading("The Syntax every step is handed"));
     expect(headedFolds(work)).toHaveLength(1);
+    // A name in the summary that isn't on the folded lines (parse) doesn't count, nor one on an unfolded line (load).
+    work.write("narrative", heading("How parse and load fit"));
+    expect(headedFolds(work)).toEqual([]);
+    // Prose summaries: their ordinary words are not names, so an unrelated heading using them is fine.
+    folding("the imports for following names");
+    work.write("narrative", heading("Where the review goes next, for the names"));
+    expect(headedFolds(work)).toEqual([]);
+    folding("The contract between review and fix");
+    work.write("narrative", heading("The contract the fix step keeps"));
+    expect(headedFolds(work)).toEqual([]);
+    // A frame word with a capital is still a frame word, not the span's name.
+    folding("Types for the Syntax");
+    work.write("narrative", heading("Types the review reads"));
+    expect(headedFolds(work)).toEqual([]);
   });
 
   it("drops the last pass's review.json once refetch has moved the diff on, and keeps it when it hasn't", () => {
@@ -512,6 +543,26 @@ describe("check", () => {
     expect(await pipeline.check.run(context(1))).toBe(
       "the review fits its PR; proofread note left after a round of send-backs:\n  - x: y",
     );
+  });
+
+  it("prints the proofread's frame notes when the check sends the review back, not only when it passes", async () => {
+    const work = setUp();
+    const frame = [{ where: "view.md", problem: "a folded file's row is cut short" }];
+    const printed: string[] = [];
+    const context = {
+      work,
+      clone: "/clone",
+      number: 1,
+      liveHead: () => null,
+      log: (line: string) => printed.push(line),
+    };
+    work.write("proofread", { issues: [{ where: "x", problem: "y", back: "judge" }], frame });
+    expect(await pipeline.check.run(context)).toHaveLength(1);
+    expect(printed.slice(1)).toEqual(["  - view.md: a folded file's row is cut short"]);
+    printed.length = 0;
+    work.write("proofread", { issues: [], frame });
+    expect(await pipeline.check.run(context)).toContain("  - view.md: a folded file's row is cut short");
+    expect(printed).toEqual([]);
   });
 
   it("asks for a heading over every stretch longer than LONG_BLOCK, not one heading anywhere", () => {
@@ -795,6 +846,45 @@ describe("loop guards", () => {
     ).toBe(true);
     expect(["attraverso.yaml.bak", "src/attraverso.ts", "docs/attraverso.yaml.md"].some(isPlanFile)).toBe(false);
     expect(needsReReview(commits)).toBe(true);
+  });
+});
+
+describe("--since", () => {
+  const repo = () => {
+    const clone = mkdtempSync(join(tmpdir(), "since-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: clone, encoding: "utf8" }).trim();
+    git("init", "-q");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first");
+    return { clone, sha: git("rev-parse", "HEAD") };
+  };
+  const stateIn = (clone: string): ReviewState => ({
+    clone,
+    number: 1,
+    at: "fetch",
+    waiting: false,
+    problems: [],
+    history: [],
+  });
+  const quiet = () => undefined;
+
+  it("refuses a commit the clone doesn't have", () => {
+    const { clone } = repo();
+    const work = workspace(mkdtempSync(join(tmpdir(), "review-")));
+    expect(() => startingFrom(stateIn(clone), work, "f".repeat(40), quiet)).toThrow(/no such commit/);
+  });
+
+  it("leaves the state alone when there is no earlier review to build on", () => {
+    const { clone, sha } = repo();
+    const work = workspace(mkdtempSync(join(tmpdir(), "review-")));
+    expect(startingFrom(stateIn(clone), work, sha.slice(0, 7), quiet)).toEqual(stateIn(clone));
+  });
+
+  it("starts from the resolved full sha, as the head reviewed and the range covered", () => {
+    const { clone, sha } = repo();
+    const work = workspace(mkdtempSync(join(tmpdir(), "review-")));
+    work.write("findings", { files: {}, findings: [] });
+    const started = startingFrom(stateIn(clone), work, sha.slice(0, 7), quiet);
+    expect([started.reviewedHead, started.coveredFrom]).toEqual([sha, sha]);
   });
 });
 

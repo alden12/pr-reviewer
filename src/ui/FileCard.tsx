@@ -5,7 +5,7 @@ import { reReviewCommand, useReview } from "./context";
 import { Decision } from "./Decision";
 import { Finding } from "./Finding";
 import { escapeHtml, highlightLine, languageOf } from "./highlight";
-import { foldedRuns, foldedWhole, foldReason, type FoldedRun } from "../review/model";
+import { foldedFileSummary, foldedRuns, foldedWhole, foldReason, type FoldedRun } from "../review/model";
 import type { Hint, Section } from "../review/schema";
 import { keepingPlace } from "./keepPlace";
 import { blockKey, commentId, fileId, fileShownCounts, isFolded, lineId } from "./state";
@@ -466,11 +466,7 @@ const rowsKey = (path: string) => `${path}#rows`;
 /** A file whose every block is folded, as one row: the kinds and how many, opening into a row per block. */
 function FoldedFileRow({ path }: { path: string }) {
   const { review, dispatch } = useReview();
-  const blocks = review.annotations.blocks[path] ?? [];
-  const kinds = [...new Set(blocks.flatMap((block) => (block.fold ? [block.fold] : [])))];
-  const titles = [...new Set(blocks.map((block) => block.title).filter(Boolean))];
-  const shown = titles.slice(0, 2).join("; ");
-  const more = titles.length > 2 ? ` and ${titles.length - 2} more` : "";
+  const { kinds, shown, more, blocks } = foldedFileSummary(review, path);
   return (
     <tr className="fold">
       <td colSpan={4}>
@@ -480,7 +476,7 @@ function FoldedFileRow({ path }: { path: string }) {
             {shown}
             {more}
           </span>
-          <span className="count">{blocks.length} blocks</span>
+          <span className="count">{blocks} blocks</span>
         </button>
       </td>
     </tr>

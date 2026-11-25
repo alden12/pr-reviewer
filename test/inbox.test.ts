@@ -446,4 +446,24 @@ describe("branchOwn", () => {
       { sha: "b", subject: "commit b", merged: undefined },
     ]);
   });
+
+  it("counts each commit for the first merge that brought it, so a second merge from master counts only what's new", () => {
+    // a, master's m1 merged at M1, b, then master's m2 (on m1) merged at M2, and a third merge of nothing new at M3.
+    const commits = [
+      commit("a", ["r"]),
+      commit("m1", ["base"]),
+      commit("M1", ["a", "m1"]),
+      commit("b", ["M1"]),
+      commit("m2", ["m1"]),
+      commit("M2", ["b", "m2"]),
+      commit("M3", ["M2", "m2"]),
+    ];
+    expect(branchOwn(commits, "M3").map(({ sha, merged }) => ({ sha, merged }))).toEqual([
+      { sha: "a", merged: undefined },
+      { sha: "M1", merged: 1 },
+      { sha: "b", merged: undefined },
+      { sha: "M2", merged: 1 },
+      { sha: "M3", merged: 0 },
+    ]);
+  });
 });

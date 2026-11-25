@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { checkReview, foldedRuns, foldReason, loadReview, type Review } from "../../src/review/model.ts";
 import { commentMarks } from "../../src/review/comments.ts";
+import type { Hunk } from "../../src/diff/parseDiff.ts";
 import { hashOf, type Artefact, type Workspace } from "../artefacts.ts";
 import { MAX_MOVES, MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
 import type { StepId } from "../pipeline.ts";
@@ -129,24 +130,44 @@ export function unsignposted(review: Review): Problem[] {
   );
 }
 
-/** Words in a span's summary that are only its frame, not a name in the code. */
+/** Words in a span's summary that are only its frame, not a name in the code. Compared lower-cased. */
 const FRAME_WORDS = new Set(["types", "import", "imports", "lines", "line", "more", "and", "const", "let", "export"]);
+
+const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
+
+/** The identifiers on the lines a span folds, on its own side of the diff. */
+const namesFolded = (hunk: Hunk | undefined, span: { from: number; to: number; side?: "old" }): Set<string> => {
+  const numberAt = span.side === "old" ? 1 : 2;
+  return new Set(
+    (hunk?.lines ?? [])
+      .filter((line) => {
+        const number = line[numberAt];
+        return typeof number === "number" && number >= span.from && number <= span.to;
+      })
+      .flatMap((line) => [...line[3].matchAll(IDENTIFIER)].map(([word]) => word)),
+  );
+};
 
 /**
  * Sections that name what a fold below them hides (the declaration, or two or more of its keys): a heading about a type
  * means the type should show (Reading preferences), so the span goes back to the judge to unfold. The judge folds
  * before narrate writes headings, so only a step after both can see it.
+ *
+ * A name is a word of the span's summary that is also an identifier on the lines it folds: summaries are prose ("the
+ * imports for following names"), and taking their every word as a name sent back any section whose heading said "the".
  */
 export function headedFolds(work: Workspace): Problem[] {
   if (!work.has("narrative")) return [];
   const folds = work.read("folds");
   const { blocks } = work.read("narrative");
+  const hunksOf = new Map(work.read("diff").map((file) => [file.path, file.hunks]));
   return Object.entries(blocks).flatMap(([path, headings]) =>
     headings.flatMap((heading, hunkIndex) =>
       (folds[path]?.[hunkIndex]?.spans ?? []).flatMap((span) => {
-        const names = [...span.summary.matchAll(/[A-Za-z_$][\w$]*/g)]
+        const inCode = namesFolded(hunksOf.get(path)?.[hunkIndex], span);
+        const names = [...span.summary.matchAll(IDENTIFIER)]
           .map(([word]) => word)
-          .filter((word) => word.length > 2 && !FRAME_WORDS.has(word));
+          .filter((word) => word.length > 2 && !FRAME_WORDS.has(word.toLowerCase()) && inCode.has(word));
         const [name, ...keys] = names;
         const said = (text: string, word: string) =>
           new RegExp(`(^|[^\\w$])${word.replace(/\$/g, "\\$")}([^\\w$]|$)`).test(text);

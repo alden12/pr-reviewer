@@ -48,6 +48,8 @@ export interface Context {
   liveHead: () => string | null;
   /** The commit a person said this review starts from (`--since`), when they did. */
   coveredFrom?: string;
+  /** Prints a line to the session driving the run, for what a step says beside its result (the proofread's frame notes). */
+  log?: (line: string) => void;
 }
 
 /** What a run remembers from the ones before it (`state.json`), as a step's brief sees it. */
@@ -233,7 +235,8 @@ const fixWhere = ({ work, clone }: Context): string[] => {
 
 /**
  * The proofread's notes on the frame itself (the app or `view.md`), which no step can fix: printed for the session
- * driving the run to file on the reviewer's plan, so they aren't lost with the run.
+ * driving the run to file on the reviewer's plan, so they aren't lost with the run: in the result when the check passes,
+ * and through `log` when it sends the review back.
  */
 const frameNotes = (work: Context["work"]): string[] => {
   const frame = work.has("proofread") ? (work.read("proofread").frame ?? []) : [];
@@ -414,7 +417,11 @@ export const pipeline = {
       const all = checkWorkspace(context.work, context.liveHead(), context.sinceReview?.());
       const settled = (context.proofreadSentBack ?? 0) >= 1;
       const problems = settled ? all.filter((problem) => !problem.proofread) : all;
-      if (problems.length > 0) return problems;
+      // Printed on a send-back too: the next proofread writes over this one, so its frame notes would go unsaid.
+      if (problems.length > 0) {
+        frameNotes(context.work).forEach((line) => context.log?.(line));
+        return problems;
+      }
       // Left after a round of send-backs: said in full, so they reach the run's log and history, not only a count.
       const notes = all.filter((problem) => problem.proofread).map((problem) => problem.problem);
       const left =
