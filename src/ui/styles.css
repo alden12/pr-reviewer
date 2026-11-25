@@ -1610,6 +1610,14 @@ tr.comment-row td {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* The phone toolbar and file headers still hide and come back, without sliding. */
+  .toolbar,
+  .file-head {
+    transition: none;
+  }
+  .since-review .spinner {
+    animation: none;
+  }
   .spinner {
     animation: none;
     border-right-color: currentColor;
@@ -1664,6 +1672,10 @@ tr.comment-row td {
   }
   .bar-hidden .file-head {
     top: 0;
+  }
+  /* Slides with the toolbar, at its pace, so no gap opens between them as it comes back. */
+  .file-head {
+    transition: top 0.2s ease;
   }
   .file-head {
     flex-wrap: wrap;
