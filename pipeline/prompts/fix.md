@@ -32,7 +32,8 @@ one round (`pipeline/loops.ts`); after that the reader decides whether to go aga
   of a line, nested, in another language, empty) and see they pass before you commit.
 - **Read your own diff.** Before pushing, read `git diff` of what you're about to push as the reviewer will:
   stale comments, a name that no longer fits, a field nothing reads, a test that would pass either way.
-- **One commit for the round**, with every fix in it, so the next review is one pass over one diff.
+- **One commit for the round**, with every fix in it, so the next review is one pass over one diff. Name it in the
+  outcomes it fixed: a commit no outcome names reads as new work pushed meanwhile, and sends the run back to review.
 - **A nit isn't worth a risky fix.** If the clean fix for a nit is large, file it (`filed`) or record it as a
   `comment` with why, rather than rewriting working code to satisfy it. A fix that touches more than the finding's
   own lines and their tests is usually one to file.

@@ -21,7 +21,7 @@ import { alikeRuns } from "./alike.ts";
 import { filesChangedBy, notLookedAt, reReviewPlan } from "./loops.ts";
 import type { ArtefactName, Workspace } from "./artefacts.ts";
 import { assemble } from "./steps/assemble.ts";
-import { checkWorkspace, ownerOf, type Problem, type SinceReview } from "./steps/check.ts";
+import { checkWorkspace, ownerOf, sinceProblems, uncovered, type Problem, type SinceReview } from "./steps/check.ts";
 import { fetchPr } from "./steps/fetch.ts";
 import { foldByRules, keepJudged } from "./steps/fold.ts";
 import { loadSyntax } from "./syntax.ts";
@@ -217,6 +217,19 @@ const fixWhere = ({ work, clone }: Context): string[] => {
     : [`work in:  ${where} (it has ${branch} checked out; commit and push there)`];
 };
 
+/**
+ * After refetch, what the check would send back to review, so judge, narrate and proofread never work on code the
+ * review hasn't seen: new work pushed while the run went (the PR moving on), a fix that needs a round, a file no one
+ * read. Otherwise the fetch's own line.
+ */
+export const refetched = (context: Context, fetched: string): string | Problem[] => {
+  const problems = [
+    ...sinceProblems(context.sinceReview?.() ?? { commits: [], rounds: 0 }),
+    ...uncovered(context.work),
+  ];
+  return problems.length > 0 ? problems : fetched;
+};
+
 const fetchStep = async ({ work, clone, number }: Context) => fetchPr(work, clone, number, await loadSyntax());
 
 export const pipeline = {
@@ -251,7 +264,7 @@ export const pipeline = {
     by: "code",
     does: "Fetch the diff again, so the review is of the final head",
     writes: ["pr", "diff"],
-    run: fetchStep,
+    run: async (context) => refetched(context, await fetchStep(context)),
   },
   fold: {
     by: "code",

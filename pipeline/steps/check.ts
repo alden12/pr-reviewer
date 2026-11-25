@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { checkReview, foldedRuns, foldReason, loadReview, type Review } from "../../src/review/model.ts";
 import { commentMarks } from "../../src/review/comments.ts";
 import { hashOf, type Workspace } from "../artefacts.ts";
-import { MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
+import { MAX_MOVES, MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
 import type { StepId } from "../pipeline.ts";
 
 export interface Problem {
@@ -30,7 +30,50 @@ export interface Problem {
 export interface SinceReview {
   commits: CommitSinceReview[];
   rounds: number;
+  /** Times the PR has moved on under the run since a person stepped in (`movesSince`). */
+  moves?: number;
 }
+
+/**
+ * The commits since the review, as problems: back to review as the PR moving on when one is new work the fix step
+ * didn't make (a fresh round, so the round cap doesn't hide it), or as a round of re-review when a fix needs one.
+ * Run at refetch, so judge, narrate and proofread never work on code the review hasn't seen, and again at the check.
+ */
+export function sinceProblems(since: SinceReview): Problem[] {
+  const fresh = since.commits.filter((commit) => !commit.fix);
+  if (fresh.length > 0 && (since.moves ?? 0) < MAX_MOVES) {
+    const newest = fresh.at(-1)!.sha.slice(0, 7);
+    const count = `${fresh.length} commit${fresh.length === 1 ? "" : "s"}`;
+    return [
+      {
+        problem: `${count} since the review the fix step didn't make (newest ${newest}): the PR moved on, so review it again`,
+        back: "review",
+        reason: "moved",
+      },
+    ];
+  }
+  return reReviewPlan(since.commits, since.rounds).review
+    ? [
+        {
+          problem: `${since.commits.length} commits since the review need reviewing (round ${since.rounds + 1} of ${MAX_REREVIEWS})`,
+          back: "review",
+          reason: "unreviewed",
+        },
+      ]
+    : [];
+}
+
+/** Every changed file `findings.json` says nothing about, back to review: whatever the round cap says, since no agent read it. */
+export const uncovered = (work: Workspace): Problem[] => {
+  const findings = work.read("findings");
+  return work
+    .read("diff")
+    .filter((file) => findings.files[file.path] === undefined)
+    .map((file) => ({
+      problem: `${file.path} is changed but findings.json says nothing was checked in it`,
+      back: "review" as const,
+    }));
+};
 
 /**
  * Lines a block can show in a row with no heading over them. Alden, 2026-11-22: a block "maybe 10-20 lines long", kept
@@ -91,9 +134,9 @@ export const ownerOf = (message: string): StepId => (/^(comment|decision) "/.tes
 
 /**
  * `liveHead` is the PR's head on GitHub now, or null when it could not be asked (offline). `since` is what happened
- * after the review last finished: commits that need reviewing (new work, or a fix for a blocking finding) go back to
- * the review step, for at most `MAX_REREVIEWS` rounds; the rest, and any past the cap, are listed in the review as
- * not re-reviewed (`loops.ts`).
+ * after the review last finished: new work goes back to the review step as the PR moving on, and a fix for a blocking
+ * finding for at most `MAX_REREVIEWS` rounds; the rest, and any past the caps, are listed in the review as not
+ * re-reviewed (`sinceProblems`, `loops.ts`).
  */
 export function checkWorkspace(
   work: Workspace,
@@ -103,31 +146,15 @@ export function checkWorkspace(
   const pr = work.read("pr");
   const diff = work.read("diff");
   const review = work.read("review");
-  const findings = work.read("findings");
   const files = Object.fromEntries(diff.map((file) => [file.path, file]));
 
   const fit = checkReview(review, files).map((problem) => ({ problem, back: ownerOf(problem) }));
-  const unreviewed = diff
-    .filter((file) => findings.files[file.path] === undefined)
-    .map((file) => ({
-      problem: `${file.path} is changed but findings.json says nothing was checked in it`,
-      back: "review" as const,
-    }));
+  const unreviewed = uncovered(work);
   const placed = new Set([...review.steps.flatMap((step) => step.files), ...review.tests.files]);
   const unplacedButNoted = review.notForReview
     .filter((entry) => placed.has(entry.path))
     .map((entry) => ({ problem: `${entry.path} is both in the review and not for review`, back: "narrate" as const }));
-  const unreviewedCommits = (
-    reReviewPlan(since.commits, since.rounds).review
-      ? [
-          {
-            problem: `${since.commits.length} commits since the review need reviewing (round ${since.rounds + 1} of ${MAX_REREVIEWS})`,
-            back: "review" as const,
-            reason: "unreviewed" as const,
-          },
-        ]
-      : []
-  ) satisfies Problem[];
+  const unreviewedCommits = sinceProblems(since);
   const pin = [
     ...(liveHead === null || liveHead === pr.headCommit
       ? []

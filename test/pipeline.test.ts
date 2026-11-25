@@ -11,6 +11,7 @@ import {
   headingsFit,
   STEP_IDS,
   type AgentStep,
+  refetched,
   type Context,
   type Step,
   type StepId,
@@ -20,7 +21,9 @@ import {
   commitsSinceReview,
   filesChangedBy,
   isPlanFile,
+  MAX_MOVES,
   MAX_REREVIEWS,
+  movesSince,
   notLookedAt,
   needsReReview,
   reReviewPlan,
@@ -31,7 +34,7 @@ import { rulesIn } from "../pipeline/plan.ts";
 import { classify, DEFAULT_RULES, globToRegExp } from "../pipeline/rules.ts";
 import { following, loadState, proofreadSendBacks, saveState, type ReviewState } from "../pipeline/state.ts";
 import { assemble } from "../pipeline/steps/assemble.ts";
-import { checkWorkspace, LONG_BLOCK, unsignposted } from "../pipeline/steps/check.ts";
+import { checkWorkspace, LONG_BLOCK, unsignposted, type SinceReview } from "../pipeline/steps/check.ts";
 import { loadReview } from "../src/review/model.ts";
 import { foldByRules } from "../pipeline/steps/fold.ts";
 import { baseOf, isMine } from "../pipeline/steps/fetch.ts";
@@ -363,13 +366,52 @@ describe("check", () => {
     const commit = (fix: boolean, blocking: boolean) => ({ sha: "c".repeat(40), fix, blocking });
     const backs = (commits: ReturnType<typeof commit>[], rounds: number) =>
       checkWorkspace(work, null, { commits, rounds }).map((problem) => [problem.back, problem.reason]);
-    // New work, and a fix for a blocking finding, are reviewed; a fix for a nit isn't.
-    expect(backs([commit(false, false)], 0)).toEqual([["review", "unreviewed"]]);
+    // New work is the PR moving on, and a fix for a blocking finding a round; a fix for a nit isn't reviewed.
+    expect(backs([commit(false, false)], 0)).toEqual([["review", "moved"]]);
     expect(backs([commit(true, true)], 0)).toEqual([["review", "unreviewed"]]);
     expect(backs([commit(true, false)], 0)).toEqual([]);
-    // Past the cap, nothing goes back: the commits are listed in the review instead.
-    expect(backs([commit(false, false)], 1)).toEqual([]);
+    // Past the cap, a blocking fix goes back no more: it is listed in the review instead.
+    expect(backs([commit(true, true)], 1)).toEqual([]);
     expect(backs([], 0)).toEqual([]);
+  });
+
+  it("sends new work back to review as the PR moving on, whatever the round cap, until it has moved too often", () => {
+    const work = setUp();
+    const commits = [
+      { sha: "c".repeat(40), fix: true, blocking: false },
+      { sha: "d".repeat(40), fix: false, blocking: false },
+    ];
+    const backs = (rounds: number, moves: number) =>
+      checkWorkspace(work, null, { commits, rounds, moves }).map((problem) => [problem.back, problem.reason]);
+    // The run had used its one round on the fix step's commit, then someone pushed: still reviewed, as a fresh round.
+    expect(backs(MAX_REREVIEWS, 0)).toEqual([["review", "moved"]]);
+    expect(checkWorkspace(work, null, { commits, rounds: 1, moves: 0 })[0]!.problem).toBe(
+      "1 commit since the review the fix step didn't make (newest ddddddd): the PR moved on, so review it again",
+    );
+    // A fix step that never names its commits can't go round for ever: past the moves, listed.
+    expect(backs(MAX_REREVIEWS, MAX_MOVES)).toEqual([]);
+  });
+
+  it("refetch sends new work and unread files back to review before judge, and moves on when there are none", () => {
+    const work = setUp();
+    const context = (since: SinceReview) => ({
+      work,
+      clone: "/clone",
+      number: 1,
+      liveHead: () => null,
+      proofreadSentBack: 0,
+      sinceReview: () => since,
+    });
+    const backs = (since: SinceReview) => {
+      const result = refetched(context(since), "fetched");
+      return typeof result === "string" ? result : result.map((problem) => [problem.back, problem.reason]);
+    };
+    expect(backs({ commits: [], rounds: 0 })).toBe("fetched");
+    expect(backs({ commits: [{ sha: "d".repeat(40), fix: false, blocking: false }], rounds: 1, moves: 0 })).toEqual([
+      ["review", "moved"],
+    ]);
+    work.write("findings", { files: {}, findings: [] });
+    expect(backs({ commits: [], rounds: 0 })).toEqual(work.read("diff").map(() => ["review", undefined]));
   });
 
   it("sends each proofread issue back to its step, marked as a reading", () => {
@@ -553,6 +595,13 @@ describe("loop guards", () => {
     // Going back by hand to redo a later step (a heading in narrate) is no request for another round.
     expect(reReviewRounds(stateWith([...history, { ...asked, step: "narrate" }]))).toBe(2);
     expect(reReviewRounds(stateWith([...history, { ...asked, step: "judge" }]))).toBe(2);
+  });
+
+  it("count the PR moving on under the run since a person last stepped in", () => {
+    const moved = (head: string) => at("refetch", { to: "review", head, proofread: false, reason: "moved" });
+    expect(movesSince(stateWith([moved("a"), at("start"), moved("b"), moved("c")]))).toBe(2);
+    const asked = { step: "narrate", at: "", note: "back by hand", reset: true as const };
+    expect(movesSince(stateWith([moved("a"), moved("b"), asked]))).toBe(0);
   });
 
   it("stop the run for a person when one step is sent back to too often at one head", async () => {

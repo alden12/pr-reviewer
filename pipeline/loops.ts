@@ -7,8 +7,9 @@
  *
  * | Loop | Bound |
  * | --- | --- |
- * | the fix step's commits back to review | only commits that need it (new work, or a fix for a blocking finding), at most `MAX_REREVIEWS` round; the rest are listed in the review as not re-reviewed, with the command to go again, so a person decides |
- * | the proofread's issues back to judge or narrate | once per head (`proofreadSendBacks`); after that, notes |
+ * | the fix step's commits back to review | only commits that need it (a fix for a blocking finding), at most `MAX_REREVIEWS` round; the rest are listed in the review as not re-reviewed, with the command to go again, so a person decides |
+ * | the PR moving on (a commit the fix step didn't make: new work pushed meanwhile) back to review | a fresh round each time, since it is new work rather than a fix's loop, at most `MAX_MOVES` since a person last stepped in; past that, listed as above |
+ * | the proofread's issues back to judge, narrate or review | once per head (`proofreadSendBacks`); after that, notes. Review is on purpose: a stale finding can only be put right there |
  * | anything back to the same step | `MAX_SENDBACKS_PER_STEP` per head since a person last stepped in, then the run stops for one |
  * | the runner's moves in one go | `STEP_IDS.length * 3` (`runner.ts`) |
  */
@@ -30,6 +31,12 @@ export const notLookedAt = (commits: CommitSinceReview[], rounds: number): strin
  * found mostly nits in the last round's fixes. Past it, the reader is asked rather than the run going round.
  */
 export const MAX_REREVIEWS = 1;
+/**
+ * Times the PR can move on under a run (new work pushed while it was going) before the new commits are listed rather
+ * than reviewed: each is a fresh round, but a fix step that commits without naming the commit in an outcome would
+ * otherwise read as new work every round and go round for ever.
+ */
+export const MAX_MOVES = 3;
 /** Times the review can be sent back to one step at one head before the run stops for a person. */
 export const MAX_SENDBACKS_PER_STEP = 3;
 
@@ -139,6 +146,12 @@ export function reReviewRounds(state: ReviewState): number {
       entry.sentBack?.reason === "moved",
   );
   return state.history.slice(since + 1).filter((entry) => entry.sentBack?.reason === "unreviewed").length;
+}
+
+/** Times the PR has moved on under the run since a person last stepped in (a `start`, or a `back` by hand). */
+export function movesSince(state: ReviewState): number {
+  const since = state.history.findLastIndex((entry) => entry.step === "start" || entry.reset === true);
+  return state.history.slice(since + 1).filter((entry) => entry.sentBack?.reason === "moved").length;
 }
 
 /**
