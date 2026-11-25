@@ -315,14 +315,22 @@ html {
   align-items: center;
   flex-wrap: wrap;
 }
-.toolbar button {
+.view-switches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 10px;
+}
+.toolbar button,
+.view-switches button {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 3px 10px;
   background: var(--surface);
   color: var(--fg);
 }
-.toolbar button[aria-pressed="true"] {
+.toolbar button[aria-pressed="true"],
+.view-switches button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
@@ -1663,7 +1671,7 @@ tr.comment-row td {
   .toolbar .toolbar-note {
     display: none;
   }
-  .toolbar button {
+  .view-switches button {
     padding: 2px 8px;
     font-size: 12px;
   }
@@ -1687,4 +1695,14 @@ tr.comment-row td {
   .file-head .path {
     flex: 1 1 calc(100% - 30px);
   }
+}
+
+/* View switches and the try-it command, tucked into the foot of the PR's header. */
+.view-settings {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.view-settings > summary {
+  cursor: pointer;
+  color: var(--muted);
 }

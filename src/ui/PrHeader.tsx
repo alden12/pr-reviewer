@@ -3,6 +3,7 @@ import type { Severity } from "../review/schema";
 import { reReviewCommand, useReview, VERDICT_LABEL } from "./context";
 import { Decision } from "./Decision";
 import { SinceReview } from "./SinceReview";
+import { ViewSwitches } from "./Toolbar";
 import { SeverityPill } from "./Finding";
 import { commentId } from "./state";
 
@@ -50,9 +51,6 @@ export function PrHeader() {
             </code>
           </span>
         )}
-        <span>
-          <span className="plus">+{pr.added}</span> <span className="minus">−{pr.removed}</span>
-        </span>
       </div>
       <SinceReview />
       <div className="gist-row">
@@ -149,7 +147,12 @@ export function PrHeader() {
       {pr.notReReviewed && pr.notReReviewed.length > 0 && (
         <CopyCommand label="Re-review them:" command={reReviewCommand()} />
       )}
-      <CopyCommand label="Try it:" command={pr.tryIt} />
+      {/* What the reader rarely needs once set: tucked away, out of the way of what the review found. */}
+      <details className="view-settings">
+        <summary>View and commands</summary>
+        <ViewSwitches />
+        <CopyCommand label="Try it:" command={pr.tryIt} />
+      </details>
     </section>
   );
 }

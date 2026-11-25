@@ -165,8 +165,8 @@ export function App({
   return (
     <ReviewContext.Provider value={{ review, state, dispatch, names }}>
       <div className="page" onClick={onClick} onKeyDown={onKeyDown}>
-        <PrHeader />
         <Toolbar {...(home ? { home } : {})} {...(homeHref ? { homeHref } : {})} />
+        <PrHeader />
         <div className="layout">
           <FileTree current={current} />
           <div className="files">

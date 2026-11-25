@@ -41,7 +41,8 @@ function useHideOnScroll(bar: RefObject<HTMLDivElement | null>): void {
       const now = window.scrollY;
       if (Math.abs(now - last) < SCROLL_SLACK) return;
       const height = bar.current?.getBoundingClientRect().height ?? 0;
-      const above = bar.current?.previousElementSibling?.getBoundingClientRect().bottom ?? 0;
+      // Nothing above it when it heads the page, where it is stuck from the start, once scrolled a bar's height.
+      const above = bar.current?.previousElementSibling?.getBoundingClientRect().bottom ?? -window.scrollY;
       const stuck = above < -height;
       root.classList.toggle("bar-hidden", stuck && now > last);
       last = now;
@@ -55,16 +56,50 @@ function useHideOnScroll(bar: RefObject<HTMLDivElement | null>): void {
 }
 
 /**
- * View switches and progress, pinned to the top as the reader scrolls: the defaults suit a first read, and each can
+ * How the code is shown: the whys under headings, translations, the code's own comments, and every fold opened. The
+ * defaults suit a first read, so these sit tucked away in the PR's header rather than always on screen.
+ */
+export function ViewSwitches() {
+  const { review, state, dispatch } = useReview();
+  const into = review.annotations.translation?.into;
+  return (
+    <div className="view-switches">
+      <button aria-pressed={state.showWhy} onClick={() => dispatch({ type: "flip", flag: "showWhy" })}>
+        Whys
+      </button>
+      {into && (
+        <button
+          aria-pressed={state.translate}
+          onClick={() => dispatch({ type: "flip", flag: "translate" })}
+          title={`Show the key Rust lines in ${into}`}
+        >
+          Rust in {into}
+        </button>
+      )}
+      <button
+        aria-pressed={state.showComments}
+        onClick={() => dispatch({ type: "flip", flag: "showComments" })}
+        title="The code's own comments; the headings say what is worth knowing from them"
+      >
+        Comments
+      </button>
+      <button aria-pressed={state.showAll} onClick={() => dispatch({ type: "flip", flag: "showAll" })}>
+        Show all code
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Progress, pinned to the top as the reader scrolls: the defaults suit a first read, and each can
  * be turned off.
  */
 export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }) {
-  const { review, state, dispatch } = useReview();
+  const { review, state } = useReview();
   const folded = Object.values(review.annotations.blocks)
     .flat()
     .filter((block) => block.fold).length;
   const viewed = review.order.filter(({ path }) => state.viewed.has(path)).length;
-  const into = review.annotations.translation?.into;
   const bar = useRef<HTMLDivElement>(null);
   // The bar wraps on a narrow screen, so its height is measured, not guessed: jumps and the file tree sit below it.
   useLayoutEffect(() => {
@@ -91,28 +126,6 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
         <span className="hint">dotted names can be followed</span>
       </span>
       <span className="controls">
-        <button aria-pressed={state.showWhy} onClick={() => dispatch({ type: "flip", flag: "showWhy" })}>
-          Whys
-        </button>
-        {into && (
-          <button
-            aria-pressed={state.translate}
-            onClick={() => dispatch({ type: "flip", flag: "translate" })}
-            title={`Show the key Rust lines in ${into}`}
-          >
-            Rust in {into}
-          </button>
-        )}
-        <button
-          aria-pressed={state.showComments}
-          onClick={() => dispatch({ type: "flip", flag: "showComments" })}
-          title="The code's own comments; the headings say what is worth knowing from them"
-        >
-          Comments
-        </button>
-        <button aria-pressed={state.showAll} onClick={() => dispatch({ type: "flip", flag: "showAll" })}>
-          Show all code
-        </button>
         <SinceBadge />
         <span className="progress">
           {viewed} / {review.order.length} viewed · <LeftToRead />
