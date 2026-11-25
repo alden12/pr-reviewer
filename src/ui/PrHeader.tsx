@@ -140,8 +140,7 @@ export function PrHeader() {
           {pr.notReReviewed.length === 1
             ? "1 commit after the review wasn't"
             : `${pr.notReReviewed.length} commits after the review weren't`}{" "}
-          reviewed again: <span className="mono">{pr.notReReviewed.join(", ")}</span>. The run stops after one round of
-          re-review, so whether to go again is yours (the command is under View and commands).
+          reviewed again: <span className="mono">{pr.notReReviewed.join(", ")}</span>.
         </p>
       )}
       {/* What the reader rarely needs once set: tucked away, out of the way of what the review found. */}
