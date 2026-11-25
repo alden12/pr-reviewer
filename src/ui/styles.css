@@ -486,6 +486,7 @@ html {
   border-radius: 8px;
   /* clip, not hidden: hidden makes the card a scroll container, and the file's header couldn't stick */
   overflow: clip;
+  /* FILE_SCROLL_MARGIN in App.tsx counts this, to know where a jump lands; change both */
   scroll-margin-top: 16px;
 }
 /* Pinned under the toolbar while its file is on screen, so Viewed is in reach at the bottom of a long file */
@@ -997,6 +998,7 @@ tr.comment-row td {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* FILE_SCROLL_MARGIN in App.tsx counts this, to know where a jump lands; change both */
   scroll-margin-top: 16px;
 }
 .group-toggle {

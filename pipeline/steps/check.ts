@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import { checkReview, foldedRuns, foldReason, loadReview, type Review } from "../../src/review/model.ts";
-import { commentMarks } from "../../src/review/comments.ts";
+import { commentMarks, commentsAreProse } from "../../src/review/comments.ts";
 import type { Hunk } from "../../src/diff/parseDiff.ts";
 import { hashOf, type Artefact, type Workspace } from "../artefacts.ts";
 import { MAX_MOVES, MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
@@ -135,16 +135,33 @@ const FRAME_WORDS = new Set(["types", "import", "imports", "lines", "line", "mor
 
 const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
 
-/** The identifiers on the lines a span folds, on its own side of the diff. */
-const namesFolded = (hunk: Hunk | undefined, span: { from: number; to: number; side?: "old" }): Set<string> => {
+/**
+ * A code line without its string literals and comments, whose words are prose rather than names: a JSDoc's "the" or
+ * a message's "for" would otherwise match any heading using them. A string or block comment still open at the end of
+ * the line takes the rest of it. Earlier alternatives win at each position, so a `//` inside a string stays a string.
+ */
+const STRINGS_AND_COMMENTS = /(["'`])(?:\\.|(?!\1).)*(?:\1|$)|\/\*.*?(?:\*\/|$)|\/\/.*$/g;
+
+/**
+ * The identifiers on the lines a span folds, on its own side of the diff: code only, so comment lines (the parser's
+ * marks, or the prefix guess) are skipped, and in a code file a line's strings and trailing comment are dropped.
+ */
+const namesFolded = (
+  path: string,
+  hunk: Hunk | undefined,
+  span: { from: number; to: number; side?: "old" },
+): Set<string> => {
+  if (hunk === undefined) return new Set();
   const numberAt = span.side === "old" ? 1 : 2;
+  const isComment = commentMarks(hunk, path);
+  const code = (text: string) => (commentsAreProse(path) ? text.replace(STRINGS_AND_COMMENTS, " ") : text);
   return new Set(
-    (hunk?.lines ?? [])
-      .filter((line) => {
+    hunk.lines
+      .filter((line, index) => {
         const number = line[numberAt];
-        return typeof number === "number" && number >= span.from && number <= span.to;
+        return typeof number === "number" && number >= span.from && number <= span.to && !isComment(index);
       })
-      .flatMap((line) => [...line[3].matchAll(IDENTIFIER)].map(([word]) => word)),
+      .flatMap((line) => [...code(line[3]).matchAll(IDENTIFIER)].map(([word]) => word)),
   );
 };
 
@@ -164,7 +181,7 @@ export function headedFolds(work: Workspace): Problem[] {
   return Object.entries(blocks).flatMap(([path, headings]) =>
     headings.flatMap((heading, hunkIndex) =>
       (folds[path]?.[hunkIndex]?.spans ?? []).flatMap((span) => {
-        const inCode = namesFolded(hunksOf.get(path)?.[hunkIndex], span);
+        const inCode = namesFolded(path, hunksOf.get(path)?.[hunkIndex], span);
         const names = [...span.summary.matchAll(IDENTIFIER)]
           .map(([word]) => word)
           .filter((word) => word.length > 2 && !FRAME_WORDS.has(word.toLowerCase()) && inCode.has(word));

@@ -10,14 +10,9 @@ import { initialState, makeReducer, fileId, readingEvent, type Action, type Read
 import { TestsCard } from "./TestsCard";
 import { Toolbar } from "./Toolbar";
 
-/**
- * The file under the pinned toolbar, for the tree to light up. Worked out from where each file is on every scroll
- * (once a frame, and again when scrolling settles) rather than from an observer's crossings, which a fast scroll
- * skips past and which never fire for the file being scrolled back into.
- */
 /** The page's scroll padding when the stylesheet gives none. */
 const SCROLL_PADDING_FALLBACK = 92;
-/** A file's own scroll margin, where a jump lands it below the scroll padding (styles.css). */
+/** Where a jump lands a file below the scroll padding: `.file` and `.group-card`'s scroll margin in styles.css. */
 const FILE_SCROLL_MARGIN = 16;
 /** A little more, for rounding. */
 const ROUNDING = 8;
@@ -31,6 +26,11 @@ const readingLine = (): number =>
   FILE_SCROLL_MARGIN +
   ROUNDING;
 
+/**
+ * The file under the pinned toolbar, for the tree to light up. Worked out from where each file is on every scroll
+ * (once a frame, and again when scrolling settles) rather than from an observer's crossings, which a fast scroll
+ * skips past and which never fire for the file being scrolled back into.
+ */
 function useCurrentFile(review: Review): string | null {
   const [current, setCurrent] = useState<string | null>(null);
   useEffect(() => {

@@ -434,6 +434,54 @@ describe("check", () => {
     expect(headedFolds(work)).toEqual([]);
   });
 
+  it("takes a fold's names from its code, not the words of a comment or a string on the folded lines", () => {
+    const work = setUp();
+    const fold = (code: string[], summary: string, title: string) => {
+      work.write("diff", [
+        {
+          path: "src/a.ts",
+          added: code.length,
+          removed: 0,
+          hunks: [{ context: "", lines: code.map((text, index) => ["+", null, index + 1, text]) }],
+        },
+      ]);
+      const span = { from: 1, to: code.length, kind: "constants", summary };
+      work.write("folds", { "src/a.ts": [{ fold: null, source: "default", spans: [span] }] });
+      work.write("narrative", {
+        ...narrative,
+        blocks: { "src/a.ts": [{ title: "The toolbar", sections: [{ line: 1, title }] }] },
+      });
+      return headedFolds(work);
+    };
+    const constants = ["const SCROLL = 12;", "const MORE = 8;"];
+    // A JSDoc above the constants, one line and several.
+    expect(
+      fold(
+        ["/** Where the reader is, for the tree. */", ...constants],
+        "the constants for the reader",
+        "How the toolbar hides",
+      ),
+    ).toEqual([]);
+    expect(
+      fold(
+        ["/**", " * Where the reader is,", " * for the tree.", " */", ...constants],
+        "the reader",
+        "Where the reader goes",
+      ),
+    ).toEqual([]);
+    // A trailing comment and a string literal, including a `//` inside the string.
+    expect(
+      fold(["const SCROLL = 12; // the reader's line", ...constants], "the reader", "Where the reader goes"),
+    ).toEqual([]);
+    expect(
+      fold(['const LABEL = "the reader // goes";', ...constants], "the reader goes", "Where the reader goes"),
+    ).toEqual([]);
+    // The code's own names still count, beside a comment.
+    expect(fold(["/** Where the reader is. */", ...constants], "SCROLL and MORE", "How SCROLL is picked")).toHaveLength(
+      1,
+    );
+  });
+
   it("drops the last pass's review.json once refetch has moved the diff on, and keeps it when it hasn't", () => {
     const work = setUp();
     dropStaleReview(work);
