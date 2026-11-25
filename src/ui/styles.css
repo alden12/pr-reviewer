@@ -1638,3 +1638,39 @@ tr.comment-row td {
 .github-link:hover {
   color: var(--fg);
 }
+
+/*
+ * Small screens, portrait or landscape (a phone on its side is wide but short): the toolbar drops its note and
+ * tightens, hides while scrolling down and comes back on scrolling up (`useHideOnScroll`), and a file's header puts its
+ * path on a line of its own, with the counts and the viewed tick wrapping below rather than squeezing the name.
+ */
+@media (max-width: 700px), (max-height: 500px) {
+  .toolbar {
+    padding: 4px 0;
+    gap: 6px;
+    transition: transform 0.2s ease;
+  }
+  .toolbar .toolbar-note {
+    display: none;
+  }
+  .toolbar button {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .bar-hidden .toolbar {
+    transform: translateY(-100%);
+  }
+  .bar-hidden .file-head {
+    top: 0;
+  }
+  .file-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding: 5px 10px;
+  }
+}
+@media (max-width: 700px) {
+  .file-head .path {
+    flex: 1 1 calc(100% - 30px);
+  }
+}

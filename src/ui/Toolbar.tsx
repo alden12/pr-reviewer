@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useReview } from "./context";
 import { shownCounts } from "./state";
 import { SinceBadge } from "./SinceReview";
@@ -19,6 +19,31 @@ function LeftToRead() {
       {of(shown.removed, pr.removed)}
     </span>
   );
+}
+
+/** How far the page must move one way before the bar hides or comes back, so a jitter doesn't flicker it. */
+const SCROLL_SLACK = 12;
+
+/**
+ * On a small screen the bar hides while the reader scrolls down and comes back when they scroll up, so it costs no
+ * reading space (Alden, reading on a phone). A class on the page, which only the small-screen styles act on.
+ */
+function useHideOnScroll(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    let last = window.scrollY;
+    const onScroll = () => {
+      const now = window.scrollY;
+      if (Math.abs(now - last) < SCROLL_SLACK) return;
+      root.classList.toggle("bar-hidden", now > last && now > 200);
+      last = now;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      root.classList.remove("bar-hidden");
+    };
+  }, []);
 }
 
 /**
@@ -44,6 +69,7 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  useHideOnScroll();
   return (
     <div className="toolbar" ref={bar}>
       {home && (
@@ -52,7 +78,7 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
           ← {home}
         </a>
       )}
-      <span>
+      <span className="toolbar-note">
         Files in reading order · {folded > 0 && `${folded} low-value block${folded === 1 ? "" : "s"} folded · `}
         <span className="hint">dotted names can be followed</span>
       </span>
