@@ -66,10 +66,11 @@ function renderFile(review: Review, path: string): string[] {
           drawnRuns.add(run.from);
           return [...headings, `  […${run.kind}] ${run.summary} (${run.to - run.from} lines)`];
         }
-        // Comments are hidden by default; one the PR adds or removes leaves a faint count, as in the app. A finding anchored
-        // in one still shows.
+        // Comments are hidden by default; one the PR adds or removes leaves a faint count, as in the app. A comment a
+        // finding or decision is about shows, as in the app.
+        const askedAbout = indices.some((index) => asks(hunkIndex, index).length > 0);
         const lines =
-          segment.kind === "note"
+          segment.kind === "note" && !askedAbout
             ? segment.sign === " "
               ? []
               : [

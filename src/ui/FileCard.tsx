@@ -329,8 +329,10 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
     ];
     if (segment.kind === "line") return [...headings, ...codeRows(segment.lineIndex)];
     // Code comments are hidden unless asked for: the storytelling headings carry what is worth reading in them. A
-    // finding anchored in one still shows.
-    if (!state.showComments) {
+    // comment a finding or decision is about shows, so the reader can see what it is about (android#39177: a decision
+    // on what a KDoc said, with the KDoc hidden).
+    const askedAbout = commentsAfter(segment.lineIndices).length + decisionsAfter(segment.lineIndices).length > 0;
+    if (!state.showComments && !askedAbout) {
       const indent = /^\s*/.exec(hunk.lines[first]?.[3] ?? "")?.[0] ?? "";
       const sign = segment.sign;
       const marker =

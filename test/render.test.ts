@@ -51,6 +51,26 @@ describe("renderReview", () => {
   });
   const view = renderReview(review);
 
+  it("shows a comment a finding is about, though comments are hidden", () => {
+    const about = loadReview(files, {
+      ...review.annotations,
+      comments: [
+        {
+          id: "doc",
+          kind: "question",
+          title: "The note says too little",
+          recommendation: "",
+          path: "src/a.ts",
+          match: "A note.",
+          body: "",
+        },
+      ],
+    });
+    const shown = renderReview(about);
+    expect(shown).toContain("// A note.");
+    expect(shown).toContain(">>> question: The note says too little");
+  });
+
   it("draws what the app first shows: spans as one line, sections above their part, comments hidden", () => {
     expect(view).toContain("[…imports] 2 import lines (2 lines)");
     expect(view).toContain("## The entry point");
