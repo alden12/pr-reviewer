@@ -102,12 +102,16 @@ function PrRow({ row, me, here, listed }: { row: Row; me: string; here: string |
     String(listed),
   );
   const decisions = "decisions" in review ? review.decisions : 0;
+  const canOpen = review.kind !== "none" && openLabel(review, live) === "Open review";
   return (
     <li className={`pr-row${row.needsYou ? " needs-you" : ""}`}>
       <div className="pr-meta">
         <span className="pr-ref">
           {pr.repo} #{pr.number}
         </span>
+        <a className="github-link" href={pr.url} title="Open the PR on GitHub" aria-label="Open the PR on GitHub">
+          <GitHubMark />
+        </a>
         <span className={`author${pr.author === me ? " me" : ""}`}>
           <span className="avatar" aria-hidden="true">
             {pr.author.slice(0, 1).toUpperCase()}
@@ -116,7 +120,9 @@ function PrRow({ row, me, here, listed }: { row: Row; me: string; here: string |
         </span>
         <span className="when">opened {ago(pr.createdAt)}</span>
       </div>
-      <a className="pr-title" href={pr.url}>
+      {/* The title opens the review when there is one to open, and the PR on GitHub otherwise; GitHub has its own
+          link beside the PR's number either way. */}
+      <a className="pr-title" href={canOpen ? reviewHref(review.name) : pr.url}>
         {pr.draft && <span className="draft">Draft</span>}
         {pr.title}
       </a>
@@ -138,7 +144,7 @@ function PrRow({ row, me, here, listed }: { row: Row; me: string; here: string |
             Review running
           </button>
         )}
-        {review.kind !== "none" && openLabel(review, live) === "Open review" && (
+        {canOpen && (
           <a className="action primary" href={reviewHref(review.name)}>
             Open review
           </a>
@@ -146,6 +152,15 @@ function PrRow({ row, me, here, listed }: { row: Row; me: string; here: string |
         {(review.kind === "none" || review.kind === "outdated") && <ReviewButton row={row} here={here} />}
       </div>
     </li>
+  );
+}
+
+/** GitHub's mark, small, for the link to a PR's page beside its number. */
+function GitHubMark() {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="currentColor">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
   );
 }
 

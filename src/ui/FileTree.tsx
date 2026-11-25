@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { distinctNames, useReview } from "./context";
 import { fileId } from "./state";
+import { FileStat } from "./FileCard";
+import { keepingPlace } from "./keepPlace";
 
 const stepLabel = (step: { title: string; short?: string }) => step.short ?? step.title.split(":")[0];
 
@@ -49,11 +51,7 @@ export function FileTree({ current }: { current: string | null }) {
         <div className={`row${current === path ? " here" : ""}`}>
           <button className={classes} onClick={() => goTo(path)}>
             <span className="name">{nameOf(path)}</span>
-            {file && (
-              <span className="stat">
-                +{file.added} −{file.removed}
-              </span>
-            )}
+            {file && <FileStat path={path} compact />}
           </button>
           <button
             className="kebab"
@@ -66,10 +64,16 @@ export function FileTree({ current }: { current: string | null }) {
         </div>
         {menu === path && (
           <div className="menu" role="menu">
-            <button role="menuitem" onClick={choose(() => dispatch({ type: "setViewed", path, viewed: !viewed }))}>
+            <button
+              role="menuitem"
+              onClick={choose(() => keepingPlace(() => dispatch({ type: "setViewed", path, viewed: !viewed })))}
+            >
               {viewed ? "Mark not viewed" : "Mark viewed"}
             </button>
-            <button role="menuitem" onClick={choose(() => dispatch({ type: "toggle", set: "collapsed", key: path }))}>
+            <button
+              role="menuitem"
+              onClick={choose(() => keepingPlace(() => dispatch({ type: "toggle", set: "collapsed", key: path })))}
+            >
               {collapsed ? "Expand" : "Collapse"}
             </button>
           </div>

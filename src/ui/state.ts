@@ -89,10 +89,35 @@ export const isFolded = (review: Review, state: ViewState, path: string, hunkInd
   foldReason(review, path, hunkIndex) !== null && !state.showAll && !state.unfolded.has(blockKey(path, hunkIndex));
 
 /**
+ * How many of a file's added and removed lines would be on screen with the file open: what is left to read in it
+ * (FLOW-19). A line counts unless its block is folded, it is in a folded run, or it is a code comment while comments
+ * are hidden. A file that is all folded reads +0, the cue to skip it.
+ */
+export function fileShownCounts(review: Review, state: ViewState, path: string): { added: number; removed: number } {
+  const lines = (review.files[path]?.hunks ?? []).flatMap((hunk, hunkIndex) => {
+    if (isFolded(review, state, path, hunkIndex)) return [];
+    const key = blockKey(path, hunkIndex);
+    const runs = state.showAll
+      ? []
+      : foldedRuns(review, path, hunkIndex).filter((run) => !state.unfolded.has(`${key}:${run.from}`));
+    const comments = state.showComments
+      ? []
+      : segmentHunk(hunk, path).flatMap((segment) => (segment.kind === "note" ? segment.lineIndices : []));
+    return hunk.lines.filter(
+      (_, lineIndex) =>
+        !comments.includes(lineIndex) && !runs.some((run) => lineIndex >= run.from && lineIndex < run.to),
+    );
+  });
+  return {
+    added: lines.filter(([sign]) => sign === "+").length,
+    removed: lines.filter(([sign]) => sign === "-").length,
+  };
+}
+
+/**
  * How many added and removed lines are on screen now, against the PR's totals (+435 of 9356): what the folds spared
- * the reader, and how much is left once they open some. A line counts unless something hides it: its file is
- * collapsed, not for review, or in the tests group while that is shut; its block is folded; it is in a folded run; or
- * it is a code comment while comments are hidden.
+ * the reader, and how much is left once they open some. Each open file's `fileShownCounts`, leaving out files that are
+ * collapsed, not for review, or in the tests group while that is shut.
  */
 export function shownCounts(review: Review, state: ViewState): { added: number; removed: number } {
   const { steps, tests } = review.annotations;
@@ -100,26 +125,12 @@ export function shownCounts(review: Review, state: ViewState): { added: number; 
   const visible = [...steps.flatMap((step) => step.files), ...(testsOpen ? tests.files : [])].filter(
     (path) => !state.collapsed.has(path),
   );
-  const lines = visible.flatMap((path) =>
-    (review.files[path]?.hunks ?? []).flatMap((hunk, hunkIndex) => {
-      if (isFolded(review, state, path, hunkIndex)) return [];
-      const key = blockKey(path, hunkIndex);
-      const runs = state.showAll
-        ? []
-        : foldedRuns(review, path, hunkIndex).filter((run) => !state.unfolded.has(`${key}:${run.from}`));
-      const comments = state.showComments
-        ? []
-        : segmentHunk(hunk, path).flatMap((segment) => (segment.kind === "note" ? segment.lineIndices : []));
-      return hunk.lines.filter(
-        (_, lineIndex) =>
-          !comments.includes(lineIndex) && !runs.some((run) => lineIndex >= run.from && lineIndex < run.to),
-      );
-    }),
-  );
-  return {
-    added: lines.filter(([sign]) => sign === "+").length,
-    removed: lines.filter(([sign]) => sign === "-").length,
-  };
+  return visible
+    .map((path) => fileShownCounts(review, state, path))
+    .reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), {
+      added: 0,
+      removed: 0,
+    });
 }
 
 /**

@@ -828,6 +828,12 @@ tr.fold .kind {
   flex: none;
   white-space: nowrap;
 }
+tr.fold.refold-run button {
+  opacity: 0.7;
+}
+tr.fold.refold-run .count {
+  color: var(--accent);
+}
 tr.fold .count {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -1120,12 +1126,12 @@ tr.comment-row td {
   background: #e6eefb;
   color: #2a62c4;
 }
-/* A file changed after the review by commits it didn't look at again: a call to action on its header. */
+/* A file changed during the review by commits it didn't look at again: a fact, often a nit's fix, not a warning. */
 .pill.unreviewed {
   border: 0;
   cursor: pointer;
-  background: var(--nit-soft);
-  color: var(--nit);
+  background: var(--sunk);
+  color: var(--muted);
   font: inherit;
   font-size: 11.5px;
 }
@@ -1531,6 +1537,36 @@ tr.comment-row td {
   color: var(--nit);
   font-size: 13px;
 }
+.since-review.quiet {
+  background: none;
+  color: var(--faint);
+  padding: 2px 0;
+  font-size: 12px;
+}
+.since-review .spinner {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: since-spin 0.8s linear infinite;
+}
+@keyframes since-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The count of commits since the review in the sticky toolbar, linking to the banner. */
+.since-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--nit-soft);
+  color: var(--nit);
+  font-size: 11.5px;
+  text-decoration: none;
+}
 .since-review ul {
   margin: 6px 0 0;
   padding-left: 18px;
@@ -1591,4 +1627,14 @@ tr.comment-row td {
 }
 .in-pane .home-head .back {
   display: none;
+}
+
+/* The small link to a PR's page on GitHub, beside its number: the title opens the review. */
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--faint);
+}
+.github-link:hover {
+  color: var(--fg);
 }

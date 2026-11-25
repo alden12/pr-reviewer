@@ -47,3 +47,38 @@ export function saveViewed(review: Review, viewed: ReadonlySet<string>): void {
     // Storage refused: the ticks last as long as the tab.
   }
 }
+
+/** Where the reader was: the file at the top of the screen, how far into it, and its place in reading order. */
+export interface Place {
+  path: string;
+  /** Pixels from the file's top to the top of the screen. */
+  into: number;
+  /** Its index in the review's reading order, to fall back to a neighbour when the file has gone. */
+  index: number;
+}
+
+const placeKey = (review: Review) => `place:${review.annotations.pr.repo}#${review.annotations.pr.number}`;
+
+/**
+ * Where to go back to on a reload or a rebuilt review: the file the reader was in, or, when it has gone from the
+ * review, the file now at its place in reading order. Null when nothing was kept.
+ */
+export function loadPlace(review: Review): Place | null {
+  try {
+    const stored = JSON.parse(globalThis.localStorage.getItem(placeKey(review)) ?? "null") as Place | null;
+    if (stored === null || typeof stored.path !== "string") return null;
+    if (stored.path in review.files) return stored;
+    const neighbour = review.order[Math.min(stored.index, review.order.length - 1)];
+    return neighbour === undefined ? null : { path: neighbour.path, into: 0, index: stored.index };
+  } catch {
+    return null;
+  }
+}
+
+export function savePlace(review: Review, place: Place): void {
+  try {
+    globalThis.localStorage.setItem(placeKey(review), JSON.stringify(place));
+  } catch {
+    // Storage refused: a reload starts at the top, as it always did.
+  }
+}

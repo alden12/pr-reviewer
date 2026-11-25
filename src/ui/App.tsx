@@ -5,7 +5,7 @@ import { FileCard, GhostFile } from "./FileCard";
 import { FileTree } from "./FileTree";
 import { FollowPopover } from "./FollowPopover";
 import { PrHeader } from "./PrHeader";
-import { saveViewed, loadViewed } from "./viewedStore";
+import { loadPlace, loadViewed, savePlace, saveViewed } from "./viewedStore";
 import { initialState, makeReducer, fileId, readingEvent, type Action, type ReadingEvent } from "./state";
 import { TestsCard } from "./TestsCard";
 import { Toolbar } from "./Toolbar";
@@ -28,13 +28,31 @@ function useCurrentFile(review: Review): string | null {
       const line = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 92) + 16 + 8;
       const above = elements.filter(({ element }) => element.getBoundingClientRect().top <= line);
       setCurrent(above.at(-1)?.path ?? elements[0]?.path ?? null);
+      return { found: above.at(-1), line };
     };
+    // Where the reader is, kept once scrolling settles, so a reload or a rebuilt review comes back to it.
+    const keep = () => {
+      const { found, line } = measure();
+      if (found === undefined) return;
+      const index = elements.indexOf(found);
+      savePlace(review, {
+        path: found.path,
+        into: Math.round(line - found.element.getBoundingClientRect().top),
+        index,
+      });
+    };
+    const place = loadPlace(review);
+    const back = place === null ? null : document.getElementById(fileId(place.path));
+    if (place !== null && back !== null && window.scrollY === 0) {
+      back.scrollIntoView({ block: "start" });
+      window.scrollBy(0, place.into);
+    }
     let frame = 0;
     let settle = 0;
     const onScroll = () => {
       if (frame === 0) frame = requestAnimationFrame(() => ((frame = 0), measure()));
       clearTimeout(settle);
-      settle = window.setTimeout(measure, 120);
+      settle = window.setTimeout(keep, 120);
     };
     measure();
     window.addEventListener("scroll", onScroll, { passive: true });

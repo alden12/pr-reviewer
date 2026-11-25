@@ -5,9 +5,10 @@ import { reReviewCommand, useReview } from "./context";
 import { Decision } from "./Decision";
 import { Finding } from "./Finding";
 import { escapeHtml, highlightLine, languageOf } from "./highlight";
-import { foldedRuns, foldReason, type FoldedRun } from "../review/model";
+import { foldedRuns, foldedWhole, foldReason, type FoldedRun } from "../review/model";
 import type { Hint, Section } from "../review/schema";
-import { blockKey, commentId, fileId, isFolded, lineId } from "./state";
+import { keepingPlace } from "./keepPlace";
+import { blockKey, commentId, fileId, fileShownCounts, isFolded, lineId } from "./state";
 
 const ROW_CLASS: Record<DiffLine[0], string> = { "+": "add", "-": "del", " ": "ctx" };
 
@@ -121,6 +122,21 @@ function GapRow({ run, onOpen }: { run: FoldedRun; onOpen: () => void }) {
           <span className="kind">[…{run.kind}]</span>
           <span>{run.summary}</span>
           <span className="count">{run.to - run.from} lines</span>
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+/** Above a run the reader opened: what it was folded to, and a way to fold it back, as a block's own "fold" has. */
+function RefoldRow({ run, onFold }: { run: FoldedRun; onFold: () => void }) {
+  return (
+    <tr className="fold refold-run">
+      <td colSpan={4}>
+        <button onClick={onFold} title="Fold this back">
+          <span className="kind">[…{run.kind}]</span>
+          <span>{run.summary}</span>
+          <span className="count">fold</span>
         </button>
       </td>
     </tr>
@@ -253,10 +269,25 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
     ];
   };
   const key = blockKey(path, hunkIndex);
-  const runs = state.showAll
-    ? []
-    : foldedRuns(review, path, hunkIndex).filter((run) => !state.unfolded.has(`${key}:${run.from}`));
+  const allRuns = state.showAll ? [] : foldedRuns(review, path, hunkIndex);
+  const runs = allRuns.filter((run) => !state.unfolded.has(`${key}:${run.from}`));
   const runAt = (lineIndex: number) => runs.find((run) => lineIndex >= run.from && lineIndex < run.to);
+  // Runs the reader opened, each with a row above it to fold it back.
+  const opened = allRuns.filter((run) => state.unfolded.has(`${key}:${run.from}`));
+  const refolded = new Set<number>();
+  const refoldFor = (from: number, to: number) =>
+    opened
+      .filter((run) => run.from >= from && run.from < to && !refolded.has(run.from))
+      .map((run) => {
+        refolded.add(run.from);
+        return (
+          <RefoldRow
+            key={`refold-${run.from}`}
+            run={run}
+            onFold={() => dispatch({ type: "remove", set: "unfolded", key: `${key}:${run.from}` })}
+          />
+        );
+      });
   // Each section is drawn once, above the first thing shown at or after its line: a line, a comment, or a fold.
   const sections = review.annotations.blocks[path]?.[hunkIndex]?.sections ?? [];
   const sectionIndex = new Map(
@@ -292,7 +323,10 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
     const run = runAt(first);
     if (run !== undefined) return [...sectionRows(run.from, run.to), ...gapFor(run)];
     // A comment introduces the code under it, so a section starting on the line after one is drawn above the comment.
-    const headings = sectionRows(first, segment.kind === "note" ? last + 2 : last + 1);
+    const headings = [
+      ...sectionRows(first, segment.kind === "note" ? last + 2 : last + 1),
+      ...refoldFor(first, last + 1),
+    ];
     if (segment.kind === "line") return [...headings, ...codeRows(segment.lineIndex)];
     // Code comments are hidden unless asked for: the storytelling headings carry what is worth reading in them. A
     // finding anchored in one still shows.
@@ -419,8 +453,56 @@ function ChangedSinceReview({ shas }: { shas: string[] }) {
       onClick={() => copy(reReviewCommand())}
       title={`Changed after the review by ${shas.join(", ")}, which wasn't reviewed again. Click to copy the command that reviews it.`}
     >
-      {copied ? "command copied" : "changed after the review"}
+      {copied ? "command copied" : "changed during review"}
     </button>
+  );
+}
+
+/** The key in `unfolded` that opens a folded file's one row into a row per block. */
+const rowsKey = (path: string) => `${path}#rows`;
+
+/** A file whose every block is folded, as one row: the kinds and how many, opening into a row per block. */
+function FoldedFileRow({ path }: { path: string }) {
+  const { review, dispatch } = useReview();
+  const blocks = review.annotations.blocks[path] ?? [];
+  const kinds = [...new Set(blocks.flatMap((block) => (block.fold ? [block.fold] : [])))];
+  const titles = [...new Set(blocks.map((block) => block.title).filter(Boolean))];
+  const shown = titles.slice(0, 2).join("; ");
+  const more = titles.length > 2 ? ` and ${titles.length - 2} more` : "";
+  return (
+    <tr className="fold">
+      <td colSpan={4}>
+        <button onClick={() => dispatch({ type: "add", set: "unfolded", key: rowsKey(path) })}>
+          <span className="kind">[…{kinds.join(", ")}]</span>
+          <span>
+            {shown}
+            {more}
+          </span>
+          <span className="count">{blocks.length} blocks</span>
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+/**
+ * A file's changed lines left to read, against its own totals: "+12 (of 140)" once folds hide some, and just the
+ * totals when everything shows (FLOW-19).
+ */
+export function FileStat({ path, compact = false }: { path: string; compact?: boolean }) {
+  const { review, state } = useReview();
+  const file = review.files[path];
+  if (!file) return null;
+  const shown = fileShownCounts(review, state, path);
+  // The tree is narrow, so it says "+12/140" where the file's header has room for "+12 (of 140)".
+  const of = (count: number, total: number) =>
+    count < total ? <span className="of">{compact ? `/${total}` : ` (of ${total})`}</span> : null;
+  return (
+    <span className="stat" title="Changed lines left to read in this file, of its total">
+      <span className="a">+{shown.added}</span>
+      {of(shown.added, file.added)} <span className="d">−{shown.removed}</span>
+      {of(shown.removed, file.removed)}
+    </span>
   );
 }
 
@@ -429,13 +511,19 @@ export function FileCard({ path }: { path: string }) {
   const file = review.files[path];
   if (!file) return null;
   const collapsed = state.collapsed.has(path);
+  // Every block folded by the review's own fold: one row for the file rather than one per block (#156's plan file drew
+  // 29, many just "and closed"), until the reader opens it.
+  const allFolded =
+    foldedWhole(review, path) &&
+    !state.unfolded.has(rowsKey(path)) &&
+    file.hunks.every((_, hunkIndex) => isFolded(review, state, path, hunkIndex));
   return (
     <section className={`file${collapsed ? " collapsed" : ""}`} id={fileId(path)}>
       <div className="file-head">
         <button
           className="chev"
           aria-label={collapsed ? "Expand file" : "Collapse file"}
-          onClick={() => dispatch({ type: "toggle", set: "collapsed", key: path })}
+          onClick={() => keepingPlace(() => dispatch({ type: "toggle", set: "collapsed", key: path }))}
         >
           {collapsed ? "▸" : "▾"}
         </button>
@@ -443,14 +531,15 @@ export function FileCard({ path }: { path: string }) {
         {review.annotations.pr.changedSinceReview?.[path] && (
           <ChangedSinceReview shas={review.annotations.pr.changedSinceReview[path]} />
         )}
-        <span className="stat">
-          <span className="a">+{file.added}</span> <span className="d">−{file.removed}</span>
-        </span>
+        <FileStat path={path} />
         <label>
           <input
             type="checkbox"
             checked={state.viewed.has(path)}
-            onChange={(event) => dispatch({ type: "setViewed", path, viewed: event.target.checked })}
+            onChange={(event) => {
+              const viewed = event.target.checked;
+              keepingPlace(() => dispatch({ type: "setViewed", path, viewed }));
+            }}
           />{" "}
           Viewed
         </label>
@@ -459,9 +548,13 @@ export function FileCard({ path }: { path: string }) {
         <div className="scroll">
           <table className="diff">
             <tbody>
-              {file.hunks.map((hunk, hunkIndex) => (
-                <BlockRows key={hunkIndex} path={path} hunk={hunk} hunkIndex={hunkIndex} />
-              ))}
+              {allFolded ? (
+                <FoldedFileRow path={path} />
+              ) : (
+                file.hunks.map((hunk, hunkIndex) => (
+                  <BlockRows key={hunkIndex} path={path} hunk={hunk} hunkIndex={hunkIndex} />
+                ))
+              )}
             </tbody>
           </table>
         </div>

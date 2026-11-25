@@ -267,6 +267,21 @@ const without = (from: number, to: number, holes: number[]): [number, number][] 
  * decision, everything more than a few lines from it: the question shows with its context, not the whole file
  * around it. Never a line that holds something, and never a single line, which saves nothing.
  */
+/** Blocks a file must have, every one folded by the review, for it to be drawn as one row (#156's plan file drew 29). */
+export const FOLDED_FILE_BLOCKS = 3;
+
+/** Whether every block of the file is folded by the review's own fold, and there are enough of them to draw as one. */
+export const foldedWhole = (review: Review, path: string): boolean => {
+  const hunks = review.files[path]?.hunks ?? [];
+  return (
+    hunks.length >= FOLDED_FILE_BLOCKS &&
+    hunks.every(
+      (_, hunkIndex) =>
+        Boolean(review.annotations.blocks[path]?.[hunkIndex]?.fold) && foldReason(review, path, hunkIndex) !== null,
+    )
+  );
+};
+
 export function foldedRuns(review: Review, path: string, hunkIndex: number): FoldedRun[] {
   const hunk = review.files[path]?.hunks[hunkIndex];
   if (hunk === undefined) return [];

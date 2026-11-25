@@ -82,7 +82,7 @@ describe("renderReview", () => {
         pr: { ...review.annotations.pr, changedSinceReview: { "src/a.ts": ["abc1234"] } },
       },
     });
-    expect(changedView).toContain("### src/a.ts (changed after the review by abc1234, not reviewed again)");
+    expect(changedView).toContain("### src/a.ts (changed during review, by abc1234)");
     expect(view).not.toContain("## Tests");
   });
 });

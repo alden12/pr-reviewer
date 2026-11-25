@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useReview } from "./context";
 import { shownCounts } from "./state";
+import { SinceBadge } from "./SinceReview";
 
 /**
  * What is left to read: the changed lines on screen in files not yet viewed (marking a file viewed folds it away),
@@ -78,6 +79,7 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
         <button aria-pressed={state.showAll} onClick={() => dispatch({ type: "flip", flag: "showAll" })}>
           Show all code
         </button>
+        <SinceBadge />
         <span className="progress">
           {viewed} / {review.order.length} viewed · <LeftToRead />
         </span>

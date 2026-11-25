@@ -5,7 +5,7 @@
  * the app shows, not a second idea of it.
  */
 import { segmentHunk } from "../src/review/comments.ts";
-import { foldedRuns, foldReason, type Review } from "../src/review/model.ts";
+import { foldedRuns, foldedWhole, foldReason, type Review } from "../src/review/model.ts";
 
 const SIGN: Record<string, string> = { "+": "+", "-": "-", " ": " " };
 
@@ -20,8 +20,20 @@ function renderFile(review: Review, path: string): string[] {
       return anchor?.path === path && anchor.hunkIndex === hunkIndex && anchor.lineIndex === lineIndex;
     });
   const changedSince = review.annotations.pr.changedSinceReview?.[path];
+  const heading = `### ${path}${changedSince ? ` (changed during review, by ${changedSince.join(", ")})` : ""}`;
+  // Every block folded: one line, as the app draws it.
+  if (foldedWhole(review, path)) {
+    const kinds = [...new Set(blocks.flatMap((block) => (block.fold ? [block.fold] : [])))];
+    const titles = [...new Set(blocks.map((block) => block.title).filter(Boolean))];
+    const more = titles.length > 2 ? ` and ${titles.length - 2} more` : "";
+    return [
+      heading,
+      "",
+      `[…${kinds.join(", ")}] ${titles.slice(0, 2).join("; ")}${more} (${blocks.length} blocks, folded)`,
+    ];
+  }
   return [
-    `### ${path}${changedSince ? ` (changed after the review by ${changedSince.join(", ")}, not reviewed again)` : ""}`,
+    heading,
     ...file.hunks.flatMap((hunk, hunkIndex) => {
       const block = blocks[hunkIndex];
       const reason = foldReason(review, path, hunkIndex);
