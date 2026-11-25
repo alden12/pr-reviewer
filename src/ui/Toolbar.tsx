@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useReview } from "./context";
 import { shownCounts } from "./state";
 import { SinceBadge } from "./SinceReview";
@@ -23,21 +23,27 @@ function LeftToRead() {
 
 /** How far the page must move one way before the bar hides or comes back, so a jitter doesn't flicker it. */
 const SCROLL_SLACK = 12;
-/** How far down the page, in px, the bar may start hiding, so near the top of the page it always shows. */
-const HIDE_AFTER = 200;
 
 /**
  * On a small screen the bar hides while the reader scrolls down and comes back when they scroll up, so it costs no
  * reading space (Alden, reading on a phone). A class on the page, which only the small-screen styles act on.
+ *
+ * Only once the bar is stuck to the top: while what sits above it in the page (the PR's header) is still on screen,
+ * the bar is in its place below it, and sliding it would make it jump up and down there (a phone's header is taller
+ * than any fixed distance would allow for). It hides once the page has scrolled a bar's height past sticking, so it
+ * doesn't vanish the moment it sticks.
  */
-function useHideOnScroll(): void {
+function useHideOnScroll(bar: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     const root = document.documentElement;
     let last = window.scrollY;
     const onScroll = () => {
       const now = window.scrollY;
       if (Math.abs(now - last) < SCROLL_SLACK) return;
-      root.classList.toggle("bar-hidden", now > last && now > HIDE_AFTER);
+      const height = bar.current?.getBoundingClientRect().height ?? 0;
+      const above = bar.current?.previousElementSibling?.getBoundingClientRect().bottom ?? 0;
+      const stuck = above < -height;
+      root.classList.toggle("bar-hidden", stuck && now > last);
       last = now;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -45,7 +51,7 @@ function useHideOnScroll(): void {
       window.removeEventListener("scroll", onScroll);
       root.classList.remove("bar-hidden");
     };
-  }, []);
+  }, [bar]);
 }
 
 /**
@@ -71,7 +77,7 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  useHideOnScroll();
+  useHideOnScroll(bar);
   return (
     <div className="toolbar" ref={bar}>
       {home && (
