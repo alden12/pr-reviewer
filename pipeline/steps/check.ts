@@ -14,7 +14,7 @@ import { checkReview, foldedRuns, foldReason, loadReview, type Review } from "..
 import { commentMarks, commentsAreProse } from "../../src/review/comments.ts";
 import type { Hunk } from "../../src/diff/parseDiff.ts";
 import { hashOf, type Artefact, type Workspace } from "../artefacts.ts";
-import { MAX_MOVES, MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
+import { MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
 import type { StepId } from "../pipeline.ts";
 
 export interface Problem {
@@ -31,28 +31,14 @@ export interface Problem {
 export interface SinceReview {
   commits: CommitSinceReview[];
   rounds: number;
-  /** Times the PR has moved on under the run since a person stepped in (`movesSince`). */
-  moves?: number;
 }
 
 /**
- * The commits since the review, as problems: back to review as the PR moving on when one is new work the fix step
- * didn't make (a fresh round, so the round cap doesn't hide it), or as a round of re-review when a fix needs one.
- * Run at refetch, so judge, narrate and proofread never work on code the review hasn't seen, and again at the check.
+ * The commits since the review, as problems: back to review when a fix for a blocking finding needs its round, and
+ * the rounds aren't used up. New work pushed while the run went is never sent back, only listed (`reReviewPlan`). Run
+ * at refetch, so judge, narrate and proofread never work on a fix the review hasn't seen, and again at the check.
  */
 export function sinceProblems(since: SinceReview): Problem[] {
-  const fresh = since.commits.filter((commit) => !commit.fix);
-  if (fresh.length > 0 && (since.moves ?? 0) < MAX_MOVES) {
-    const newest = fresh.at(-1)!.sha.slice(0, 7);
-    const count = `${fresh.length} commit${fresh.length === 1 ? "" : "s"}`;
-    return [
-      {
-        problem: `${count} since the review the fix step didn't make (newest ${newest}): the PR moved on, so review it again`,
-        back: "review",
-        reason: "moved",
-      },
-    ];
-  }
   return reReviewPlan(since.commits, since.rounds).review
     ? [
         {

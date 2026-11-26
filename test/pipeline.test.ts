@@ -22,9 +22,7 @@ import {
   commitsSinceReview,
   filesChangedBy,
   isPlanFile,
-  MAX_MOVES,
   MAX_REREVIEWS,
-  movesSince,
   notLookedAt,
   needsReReview,
   reReviewPlan,
@@ -519,8 +517,9 @@ describe("check", () => {
     const commit = (fix: boolean, blocking: boolean) => ({ sha: "c".repeat(40), fix, blocking });
     const backs = (commits: ReturnType<typeof commit>[], rounds: number) =>
       checkWorkspace(work, null, { commits, rounds }).map((problem) => [problem.back, problem.reason]);
-    // New work is the PR moving on, and a fix for a blocking finding a round; a fix for a nit isn't reviewed.
-    expect(backs([commit(false, false)], 0)).toEqual([["review", "moved"]]);
+    // A fix for a blocking finding is a round; a fix for a nit isn't reviewed, and new work pushed meanwhile is listed,
+    // never sent back: a run reviews the PR as it was.
+    expect(backs([commit(false, false)], 0)).toEqual([]);
     expect(backs([commit(true, true)], 0)).toEqual([["review", "unreviewed"]]);
     expect(backs([commit(true, false)], 0)).toEqual([]);
     // Past the cap, a blocking fix goes back no more: it is listed in the review instead.
@@ -528,24 +527,7 @@ describe("check", () => {
     expect(backs([], 0)).toEqual([]);
   });
 
-  it("sends new work back to review as the PR moving on, whatever the round cap, until it has moved too often", () => {
-    const work = setUp();
-    const commits = [
-      { sha: "c".repeat(40), fix: true, blocking: false },
-      { sha: "d".repeat(40), fix: false, blocking: false },
-    ];
-    const backs = (rounds: number, moves: number) =>
-      checkWorkspace(work, null, { commits, rounds, moves }).map((problem) => [problem.back, problem.reason]);
-    // The run had used its one round on the fix step's commit, then someone pushed: still reviewed, as a fresh round.
-    expect(backs(MAX_REREVIEWS, 0)).toEqual([["review", "moved"]]);
-    expect(checkWorkspace(work, null, { commits, rounds: 1, moves: 0 })[0]!.problem).toBe(
-      "1 commit since the review the fix step didn't make (newest ddddddd): the PR moved on, so review it again",
-    );
-    // A fix step that never names its commits can't go round for ever: past the moves, listed.
-    expect(backs(MAX_REREVIEWS, MAX_MOVES)).toEqual([]);
-  });
-
-  it("refetch sends new work and unread files back to review before judge, and moves on when there are none", () => {
+  it("refetch sends a blocking fix's round and unread files back to review before judge, and lists new work", () => {
     const work = setUp();
     const context = (since: SinceReview) => ({
       work,
@@ -560,9 +542,11 @@ describe("check", () => {
       return typeof result === "string" ? result : result.map((problem) => [problem.back, problem.reason]);
     };
     expect(backs({ commits: [], rounds: 0 })).toBe("fetched");
-    expect(backs({ commits: [{ sha: "d".repeat(40), fix: false, blocking: false }], rounds: 1, moves: 0 })).toEqual([
-      ["review", "moved"],
+    expect(backs({ commits: [{ sha: "d".repeat(40), fix: true, blocking: true }], rounds: 0 })).toEqual([
+      ["review", "unreviewed"],
     ]);
+    // New work in files already read goes on to fold, to be listed in the review.
+    expect(backs({ commits: [{ sha: "d".repeat(40), fix: false, blocking: false }], rounds: 0 })).toBe("fetched");
     work.write("findings", { files: {}, findings: [] });
     expect(backs({ commits: [], rounds: 0 })).toEqual(work.read("diff").map(() => ["review", undefined]));
   });
@@ -770,13 +754,6 @@ describe("loop guards", () => {
     expect(reReviewRounds(stateWith([...history, { ...asked, step: "judge" }]))).toBe(2);
   });
 
-  it("count the PR moving on under the run since a person last stepped in", () => {
-    const moved = (head: string) => at("refetch", { to: "review", head, proofread: false, reason: "moved" });
-    expect(movesSince(stateWith([moved("a"), at("start"), moved("b"), moved("c")]))).toBe(2);
-    const asked = { step: "narrate", at: "", note: "back by hand", reset: true as const };
-    expect(movesSince(stateWith([moved("a"), moved("b"), asked]))).toBe(0);
-  });
-
   it("stop the run for a person when one step is sent back to too often at one head", async () => {
     const work = workspace(mkdtempSync(join(tmpdir(), "stop-")));
     work.write("pr", { ...pr, headCommit: "h".repeat(40) });
@@ -804,7 +781,7 @@ describe("loop guards", () => {
   it("decide once what to do with commits since the review: send back, or list", () => {
     const commit = (fix: boolean, blocking: boolean) => ({ sha: "abcdef0123", fix, blocking });
     expect(reReviewPlan([], 0)).toEqual({ review: false, listed: [] });
-    expect(reReviewPlan([commit(false, false)], 0)).toEqual({ review: true, listed: [] });
+    expect(reReviewPlan([commit(false, false)], 0)).toEqual({ review: false, listed: ["abcdef0"] });
     expect(reReviewPlan([commit(false, false)], 3)).toEqual({ review: false, listed: ["abcdef0"] });
     // A nit's fix is never listed, alone or beside new work past the cap: it is shown with what it fixed.
     expect(reReviewPlan([commit(true, false)], 0)).toEqual({ review: false, listed: [] });

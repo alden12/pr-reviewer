@@ -258,9 +258,10 @@ export const dropStaleReview = (work: Workspace): void => {
 };
 
 /**
- * After refetch, what the check would send back to review, so judge, narrate and proofread never work on code the
- * review hasn't seen: new work pushed while the run went (the PR moving on), a fix that needs a round, a file no one
- * read. Otherwise the fetch's own line.
+ * After refetch, what the check would send back to review, before judge, narrate and proofread build on it: a fix that
+ * needs its round, and a file no one read (one only new work pushed meanwhile touched included, since a file with no
+ * findings can't be shown as reviewed). New work in files already read is listed, not sent back. Otherwise the
+ * fetch's own line.
  */
 export const refetched = (context: Context, fetched: string): string | Problem[] => {
   const problems = [
