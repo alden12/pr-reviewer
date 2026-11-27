@@ -9,18 +9,20 @@ import { Home } from "./ui/Home";
 import { RunInProgress, type RunState } from "./ui/RunInProgress";
 import { clearReopened } from "./ui/useRun";
 import { newestFirst, summaryOf, type ReviewSummary } from "./inbox/rows";
-import { inPane, paneBack, writeToken } from "./ui/pane";
+import { inPane, paneBack, watchMoreBelow, writeToken } from "./ui/pane";
 import "./ui/styles.css";
 
 /**
  * In attraverso's pane (`?in=pane`, the viewer's iframe on a wide screen): every link opens in the whole window, since
- * a review needs the full width and a PR's page is GitHub's, and the page is marked so its styles fit the pane.
+ * a review needs the full width and a PR's page is GitHub's, and the page is marked so its styles fit the pane, its
+ * bottom fading while there is more below.
  */
 if (inPane()) {
   const base = document.createElement("base");
   base.target = "_top";
   document.head.append(base);
   document.documentElement.classList.add("in-pane");
+  watchMoreBelow();
 }
 
 /**

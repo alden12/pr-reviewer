@@ -115,6 +115,8 @@ export function App({
   );
   const names = useMemo(() => namePattern(review.annotations.names), [review]);
   const current = useCurrentFile(review);
+  // On a narrow screen the tree is hidden beside the code, so the toolbar's menu button opens it over the page.
+  const [treeOpen, setTreeOpen] = useState(false);
 
   // After a reveal has opened what hid its target, bring the target into view and flash it. Each
   // reveal makes a new scrollTo object, so this runs once per reveal, even to the same target.
@@ -165,10 +167,15 @@ export function App({
   return (
     <ReviewContext.Provider value={{ review, state, dispatch, names }}>
       <div className="page" onClick={onClick} onKeyDown={onKeyDown}>
-        <Toolbar {...(home ? { home } : {})} {...(homeHref ? { homeHref } : {})} />
+        <Toolbar
+          {...(home ? { home } : {})}
+          {...(homeHref ? { homeHref } : {})}
+          treeOpen={treeOpen}
+          onTree={() => setTreeOpen(!treeOpen)}
+        />
         <PrHeader />
         <div className="layout">
-          <FileTree current={current} />
+          <FileTree current={current} open={treeOpen} onClose={() => setTreeOpen(false)} />
           <div className="files">
             {steps.map((step, index) => (
               <div key={step.id} className="step">

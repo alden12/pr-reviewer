@@ -366,9 +366,6 @@ html {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tree {
-    display: none !important;
-  }
 }
 .tree {
   position: sticky;
@@ -380,6 +377,45 @@ html {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+/* A screen too narrow for the tree beside the code (the 900px above): hidden, and opened over the page from the left by
+   the toolbar's menu button, below the toolbar. After `.tree`'s own rule, so this wins. */
+.tree-button {
+  display: none;
+}
+@media (max-width: 900px) {
+  .toolbar .tree-button {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px;
+  }
+  .tree {
+    display: none;
+  }
+  .tree[data-open="true"] {
+    display: flex;
+    position: fixed;
+    z-index: 6;
+    top: calc(env(safe-area-inset-top, 0px) + var(--toolbar-h, 48px));
+    bottom: 0;
+    left: 0;
+    width: min(300px, 85vw);
+    max-height: none;
+    padding: 12px 8px calc(env(safe-area-inset-bottom, 0px) + 12px);
+    background: var(--bg);
+    border-right: 1px solid var(--line);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  }
+  .tree-backdrop {
+    position: fixed;
+    z-index: 6;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.3);
+  }
+  /* The kebab only shows on hover, which a phone hasn't got. */
+  .tree .kebab {
+    opacity: 1;
+  }
 }
 .tree .group {
   display: flex;
@@ -1650,6 +1686,23 @@ tr.comment-row td {
 }
 .in-pane .home-head .back {
   display: none;
+}
+/* More below the pane's bottom edge (`data-more`, pane.ts): the last of it fades out, as the viewer's own panes do,
+   rather than stopping at a hard line. Gone once the end is reached. */
+.in-pane body::after {
+  content: "";
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 24px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.in-pane[data-more="true"] body::after {
+  opacity: 1;
 }
 
 /* The small link to a PR's page on GitHub, beside its number: the title opens the review. */

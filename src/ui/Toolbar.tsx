@@ -33,6 +33,15 @@ function BackArrow() {
   );
 }
 
+/** The menu button's three lines. */
+function MenuIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor">
+      <path d="M2.5 4h11M2.5 8h11M2.5 12h11" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** How far the page must move one way before the bar hides or comes back, so a jitter doesn't flicker it. */
 const SCROLL_SLACK = 12;
 
@@ -106,7 +115,18 @@ export function ViewSwitches() {
  * Progress, pinned to the top as the reader scrolls: the defaults suit a first read, and each can
  * be turned off.
  */
-export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }) {
+export function Toolbar({
+  home,
+  homeHref,
+  treeOpen,
+  onTree,
+}: {
+  home?: string;
+  homeHref?: string;
+  /** Whether the file tree is open over the page, on a screen too narrow to show it beside the code. */
+  treeOpen: boolean;
+  onTree: () => void;
+}) {
   const { review, state } = useReview();
   const folded = Object.values(review.annotations.blocks)
     .flat()
@@ -127,6 +147,10 @@ export function Toolbar({ home, homeHref }: { home?: string; homeHref?: string }
   useHideOnScroll(bar);
   return (
     <div className="toolbar" ref={bar}>
+      {/* Only on a screen too narrow for the tree beside the code (styles.css), where it is the way to the tree. */}
+      <button className="tree-button" aria-label="Files and steps" aria-expanded={treeOpen} onClick={onTree}>
+        <MenuIcon />
+      </button>
       {home && (
         // The page with no review named: the open PRs in the dev server, the list of reviews in a build of several.
         <a className="back" href={homeHref ?? globalThis.location?.pathname ?? "./"}>

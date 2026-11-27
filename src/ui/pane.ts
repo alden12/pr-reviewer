@@ -53,3 +53,19 @@ export const writeToken = (): string | null => {
  */
 export const paneBack = (): string | null =>
   new URLSearchParams(window.location.search).get("from") === "pane" ? cameFrom() : null;
+
+/**
+ * Whether the page runs on below the bottom of the pane, kept on the root as `data-more` for the fade that says so
+ * (styles.css), as the viewer's own panes do: the viewer can't see it, the page scrolling inside its iframe. Watched
+ * rather than worked out once, since the answer changes with scrolling, with the PR list arriving and with a resize.
+ */
+export function watchMoreBelow(): void {
+  const root = document.documentElement;
+  const update = () => {
+    root.dataset.more = String(root.scrollHeight - window.scrollY - window.innerHeight > 2);
+  };
+  update();
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  new MutationObserver(update).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
