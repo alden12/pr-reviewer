@@ -51,24 +51,87 @@ const namesIn = (body: Node | null | undefined, naming: Record<string, (child: N
 
 const declaration = (name: string, keys: string[]): Described => ({ kind: "types", name, keys });
 /**
- * Node types, across the grammars, that make a value do work: a call (Python's is `call`, Rust's macros are calls too)
- * or a choice between values. Names are shared where grammars agree, and no grammar uses one of these for anything else.
+ * What holds data without doing anything, across the grammars: containers (objects, arrays, pairs, a struct's fields),
+ * property reads, strings with their parts, type syntax, and markup. A value is data when it is one of these with only
+ * data inside, or a node with nothing inside (a name, a number, `true`). **An allowlist, so it fails safe**: a node not
+ * listed here (a call, a ternary, `a || b`, `x > 0`, `!flag`, anything a grammar adds) keeps the literal shown, and the
+ * worst a gap costs is a literal shown that could have folded.
  */
-const DOES_WORK = new Set([
-  "call_expression",
-  "call",
-  "new_expression",
-  "await_expression",
-  "macro_invocation",
-  "ternary_expression",
-  "conditional_expression",
-  "if_expression",
-  "match_expression",
-  "when_expression",
+const DATA = new Set([
+  // TypeScript and JavaScript
+  "object",
+  "pair",
+  "array",
+  "spread_element",
+  "member_expression",
+  "subscript_expression",
+  "parenthesized_expression",
+  "computed_property_name",
+  "string",
+  "template_string",
+  "template_substitution",
+  "regex",
+  "as_expression",
+  "satisfies_expression",
+  "non_null_expression",
+  "object_pattern",
+  "array_pattern",
+  "pair_pattern",
+  "rest_pattern",
+  "jsx_element",
+  "jsx_self_closing_element",
+  "jsx_opening_element",
+  "jsx_closing_element",
+  "jsx_expression",
+  "jsx_attribute",
+  "nested_identifier",
+  // Python
+  "dictionary",
+  "list",
+  "tuple",
+  "set",
+  "attribute",
+  "subscript",
+  "concatenated_string",
+  "interpolation",
+  // Rust
+  "struct_expression",
+  "field_initializer_list",
+  "field_initializer",
+  "shorthand_field_initializer",
+  "array_expression",
+  "tuple_expression",
+  "field_expression",
+  "scoped_identifier",
+  "scoped_type_identifier",
+  "string_literal",
+  "raw_string_literal",
+  "field_pattern",
+  "tuple_struct_pattern",
+  "tuple_pattern",
+  "reference_pattern",
+  // Go
+  "composite_literal",
+  "literal_value",
+  "keyed_element",
+  "literal_element",
+  "selector_expression",
+  "index_expression",
+  "interpreted_string_literal",
+  "qualified_type",
+  // Swift
+  "dictionary_literal",
+  "array_literal",
+  "line_string_literal",
+  "multi_line_string_literal",
+  "navigation_expression",
+  "navigation_suffix",
+  "interpolated_expression",
 ]);
 /**
- * What a literal holds that isn't one of its own values: a function written inside it (its body is code the literal
- * holds), and Rust's `..Clip::default()`, the rest of the fields filled in, which is almost always a default.
+ * What a literal holds that isn't one of its own values, so it neither counts nor is looked into: a function written
+ * inside it (its body is code the literal holds), and Rust's `..Clip::default()`, the rest of the fields filled in,
+ * which is almost always a default.
  */
 const NOT_VALUES = new Set([
   "base_field_initializer",
@@ -82,18 +145,21 @@ const NOT_VALUES = new Set([
   "lambda_literal",
   "lambda_expression",
 ]);
-/** Whether one of a literal's own values calls something or chooses, looking into nested literals but not functions. */
-const doesWork = (node: Node): boolean =>
-  node.namedChildren.some(
-    (child) => child !== null && !NOT_VALUES.has(child.type) && (DOES_WORK.has(child.type) || doesWork(child)),
-  );
+/** Whether a node is data (`DATA`): a leaf, a function the literal holds, type syntax, or a listed node of data. */
+const isData = (node: Node): boolean =>
+  node.namedChildCount === 0 ||
+  NOT_VALUES.has(node.type) ||
+  node.type.endsWith("_type") ||
+  (DATA.has(node.type) && node.namedChildren.every((child) => child === null || isData(child)));
 /**
- * A literal folds only when its values are data: literals, names, property reads, nested literals and functions. One
- * whose values call or choose (a response built from checks, `{ written: existsSync(path) }`) is logic, so it shows,
- * however long it is. Keys alone don't say that, so the summary would hide the work.
+ * A literal folds only when every value in it is data (`DATA`). One whose values call, choose or compute (a response
+ * built from checks, `{ written: existsSync(path) }`, `{ ready: count > 0 }`) is logic, so it shows, however long it
+ * is. Keys alone don't say that, so the summary would hide the work.
  */
 const literal = (node: Node, keys: string[]): Described | null =>
-  keys.length > 0 && !doesWork(node) ? { kind: "object", name: "", keys } : null;
+  keys.length > 0 && node.namedChildren.every((child) => child === null || isData(child))
+    ? { kind: "object", name: "", keys }
+    : null;
 
 const RUST_FIELDS = { field_declaration: (child: Node) => named(child, "name") };
 

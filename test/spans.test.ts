@@ -211,6 +211,16 @@ describe("findSpans", () => {
       "}",
     );
     expect(findSpans("a.py", dict, DEFAULT_SPAN_PREFERENCES)).toEqual([]);
+    // Anything not known to be data keeps it shown: an or, a fallback, a comparison, a negation (an allowlist).
+    for (const value of ["a || b", "a ?? b", "count > 0", "!flag", "a + b"]) {
+      const chosen = added(
+        "const picked = {",
+        ...Array.from({ length: 6 }, (_, index) => `  k${index}: ${index},`),
+        `  last: ${value},`,
+        "};",
+      );
+      expect(findSpans("src/a.ts", chosen, DEFAULT_SPAN_PREFERENCES), value).toEqual([]);
+    }
   });
 
   it("folds a run of type declarations as one span, naming them", () => {
@@ -236,8 +246,8 @@ describe("findSpans", () => {
   it("reads strings, regexes and comments in one pass, so none hides the others", () => {
     const hunk = added(
       "const checks = {",
-      '  isQuote: /^"/.source && b === "{",',
-      "  joined: a + /[{(]/.source,",
+      '  isQuote: /^"/.source,',
+      "  joined: /[{(]/.source,",
       '  url: "http://example.com/{id}",',
       ...Array.from({ length: 5 }, (_, index) => `  k${index}: ${index},`),
       "};",
@@ -251,7 +261,7 @@ describe("findSpans", () => {
     const hunk = added(
       "const labels = {",
       "  count: <b>{count}</b>,",
-      "  badge: <span>{count > 0 && <Icon x={y} />}</span>,",
+      "  badge: <span>{count}<Icon x={y} /></span>,",
       ...Array.from({ length: 7 }, (_, index) => `  k${index}: <i>{${index}}</i>,`),
       "};",
     );
