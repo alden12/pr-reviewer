@@ -521,7 +521,7 @@ export function FileCard({ path }: { path: string }) {
         <button
           className="chev"
           aria-label={collapsed ? "Expand file" : "Collapse file"}
-          onClick={() => keepingPlace(() => dispatch({ type: "toggle", set: "collapsed", key: path }))}
+          onClick={() => keepingPlace(() => dispatch({ type: "toggle", set: "collapsed", key: path }), path)}
         >
           {collapsed ? "▸" : "▾"}
         </button>
@@ -536,7 +536,7 @@ export function FileCard({ path }: { path: string }) {
             checked={state.viewed.has(path)}
             onChange={(event) => {
               const viewed = event.target.checked;
-              keepingPlace(() => dispatch({ type: "setViewed", path, viewed }));
+              keepingPlace(() => dispatch({ type: "setViewed", path, viewed }), path);
             }}
           />{" "}
           Viewed

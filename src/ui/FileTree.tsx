@@ -79,13 +79,15 @@ export function FileTree({ current, open, onClose }: { current: string | null; o
           <div className="menu" role="menu">
             <button
               role="menuitem"
-              onClick={choose(() => keepingPlace(() => dispatch({ type: "setViewed", path, viewed: !viewed })))}
+              onClick={choose(() => keepingPlace(() => dispatch({ type: "setViewed", path, viewed: !viewed }), path))}
             >
               {viewed ? "Mark not viewed" : "Mark viewed"}
             </button>
             <button
               role="menuitem"
-              onClick={choose(() => keepingPlace(() => dispatch({ type: "toggle", set: "collapsed", key: path })))}
+              onClick={choose(() =>
+                keepingPlace(() => dispatch({ type: "toggle", set: "collapsed", key: path }), path),
+              )}
             >
               {collapsed ? "Expand" : "Collapse"}
             </button>
