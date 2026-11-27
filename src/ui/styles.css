@@ -378,14 +378,22 @@ html {
   flex-direction: column;
   gap: 12px;
 }
-/* A screen too narrow for the tree beside the code (the 900px above): hidden, and opened over the page from the left by
-   the toolbar's menu button, below the toolbar. After `.tree`'s own rule, so this wins. */
+/* A screen too narrow for the tree beside the code (the 900px above): hidden, and opened over the whole height of the
+   page from the right by the toolbar's menu button, at the toolbar's right end (the back link keeps the left). After
+   `.tree`'s own rule, so this wins. */
 .tree-button {
   display: none;
 }
 @media (max-width: 900px) {
+  /* The back link and the menu button share the first row, the progress the one below. */
+  .toolbar .controls {
+    order: 2;
+    flex-basis: 100%;
+  }
   .toolbar .tree-button {
+    order: 1;
     display: inline-flex;
+    margin-left: auto;
     align-items: center;
     padding: 4px 6px;
   }
@@ -396,14 +404,14 @@ html {
     display: flex;
     position: fixed;
     z-index: 6;
-    top: calc(env(safe-area-inset-top, 0px) + var(--toolbar-h, 48px));
+    top: 0;
     bottom: 0;
-    left: 0;
+    right: 0;
     width: min(300px, 85vw);
     max-height: none;
-    padding: 12px 8px calc(env(safe-area-inset-bottom, 0px) + 12px);
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 8px calc(env(safe-area-inset-bottom, 0px) + 12px);
     background: var(--bg);
-    border-right: 1px solid var(--line);
+    border-left: 1px solid var(--line);
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
   }
   .tree-backdrop {

@@ -147,10 +147,6 @@ export function Toolbar({
   useHideOnScroll(bar);
   return (
     <div className="toolbar" ref={bar}>
-      {/* Only on a screen too narrow for the tree beside the code (styles.css), where it is the way to the tree. */}
-      <button className="tree-button" aria-label="Files and steps" aria-expanded={treeOpen} onClick={onTree}>
-        <MenuIcon />
-      </button>
       {home && (
         // The page with no review named: the open PRs in the dev server, the list of reviews in a build of several.
         <a className="back" href={homeHref ?? globalThis.location?.pathname ?? "./"}>
@@ -168,6 +164,11 @@ export function Toolbar({
           {viewed} / {review.order.length} viewed · <LeftToRead />
         </span>
       </span>
+      {/* Only on a screen too narrow for the tree beside the code (styles.css), where it is the way to the tree: at
+          the bar's right end, the back link keeping the left. */}
+      <button className="tree-button" aria-label="Files and steps" aria-expanded={treeOpen} onClick={onTree}>
+        <MenuIcon />
+      </button>
     </div>
   );
 }
