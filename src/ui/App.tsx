@@ -48,12 +48,7 @@ function useCurrentFile(review: Review): string | null {
     const keep = () => {
       const { found, line } = measure();
       if (found === undefined) return;
-      const index = elements.indexOf(found);
-      savePlace(review, {
-        path: found.path,
-        into: Math.round(line - found.element.getBoundingClientRect().top),
-        index,
-      });
+      savePlace(review, { path: found.path, into: Math.round(line - found.element.getBoundingClientRect().top) });
     };
     const place = loadPlace(review);
     const back = place === null ? null : document.getElementById(fileId(place.path));

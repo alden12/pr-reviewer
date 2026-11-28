@@ -48,28 +48,25 @@ export function saveViewed(review: Review, viewed: ReadonlySet<string>): void {
   }
 }
 
-/** Where the reader was: the file at the top of the screen, how far into it, and its place in reading order. */
+/** Where the reader was: the file at the top of the screen, and how far into it. */
 export interface Place {
   path: string;
   /** Pixels from the file's top to the top of the screen. */
   into: number;
-  /** Its index in the review's reading order, to fall back to a neighbour when the file has gone. */
-  index: number;
 }
 
 const placeKey = (review: Review) => `place:${review.annotations.pr.repo}#${review.annotations.pr.number}`;
 
 /**
- * Where to go back to on a reload or a rebuilt review: the file the reader was in, or, when it has gone from the
- * review, the file now at its place in reading order. Null when nothing was kept.
+ * Where to go back to on a reload or a rebuilt review: the file the reader was in. Null, so the review opens at its
+ * top, when nothing was kept or that file has gone from the review: after a rebuild that changed a lot, the file now
+ * at its old place could be past new ones the reader hasn't seen (Alden, 2026-11-28).
  */
 export function loadPlace(review: Review): Place | null {
   try {
     const stored = JSON.parse(globalThis.localStorage.getItem(placeKey(review)) ?? "null") as Place | null;
     if (stored === null || typeof stored.path !== "string") return null;
-    if (stored.path in review.files) return stored;
-    const neighbour = review.order[Math.min(stored.index, review.order.length - 1)];
-    return neighbour === undefined ? null : { path: neighbour.path, into: 0, index: stored.index };
+    return stored.path in review.files ? { path: stored.path, into: stored.into } : null;
   } catch {
     return null;
   }
