@@ -53,10 +53,15 @@ function useCurrentFile(review: Review): string | null {
     const place = loadPlace(review);
     const back = place === null ? null : document.getElementById(fileId(place.path));
     if (place !== null && back !== null && window.scrollY === 0) {
-      back.scrollIntoView({ block: "start" });
+      // Instantly, past the page's smooth scrolling: the reader wants to be back where they were, not to watch the trip
+      // there, and the second step measures from where the first one lands.
+      back.scrollIntoView({ block: "start", behavior: "instant" });
       // `into` is how far the reading line was into the file, so scroll by what is left once the jump has landed:
       // scrolling by `into` alone ignored where the jump put the file, and drifted on every reload.
-      window.scrollBy(0, place.into - (readingLine() - back.getBoundingClientRect().top));
+      window.scrollBy({
+        top: place.into - (readingLine() - back.getBoundingClientRect().top),
+        behavior: "instant",
+      });
     }
     let frame = 0;
     let settle = 0;
