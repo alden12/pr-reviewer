@@ -20,7 +20,7 @@ describe("the reviewer as a viewer extension", () => {
     expect(existsSync(join(work, ".attraverso"))).toBe(false);
   });
 
-  it("is a PRs tab", () => {
+  it("is a Reviews tab", () => {
     expect(extension.prefix).toBe("/reviews");
     expect(extension.label).toBe("Reviews");
   });
