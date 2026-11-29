@@ -45,8 +45,6 @@ const { served, files: source } = sourceOf(fromServer, bundled);
 const library = reviewLibrary(source);
 const requested = new URLSearchParams(window.location.search).get("review");
 const chosen = library.choose(requested);
-// The review opens, so a reload the in-progress page made for it (`onOpen`) is spent: the next one gets its own.
-if (chosen !== null) clearReopened(chosen);
 const files = chosen === null ? null : library.filesOf(chosen);
 /** The chosen review's diff: asked for when served (the list carries no diffs, they are the bulk), else bundled. */
 const diffOf = async (): Promise<unknown> => {
@@ -137,6 +135,10 @@ async function showReview(name: string, annotations: unknown): Promise<void> {
     return;
   }
   const { review } = loaded;
+  // The review opened, so a reload the in-progress page made for it (`onOpen`) is spent: the next one gets its own.
+  // Only here, once it has loaded: cleared before trying, a review that never loads (made by a newer pipeline, whose
+  // schema this app doesn't know) reloaded the page forever rather than once.
+  clearReopened(name);
   const token = writeToken();
   // What the reader opens and folds back, logged by the server beside a local review (KNOW-4).
   const record =
