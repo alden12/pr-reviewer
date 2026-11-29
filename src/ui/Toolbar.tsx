@@ -42,12 +42,19 @@ function MenuIcon() {
   );
 }
 
-/** How far the page must move one way before the bar hides or comes back, so a jitter doesn't flicker it. */
+/** How far the page must move down before the bar hides, so a jitter doesn't flicker it. */
 const SCROLL_SLACK = 12;
+/**
+ * How far the page must move up before the bar comes back: a few lines, so scrolling up to see the line above doesn't
+ * bring it over the code (Alden, on a phone, 2026-11-29). A flick brings it back at once (`FLICK`).
+ */
+const SHOW_AFTER = 100;
+/** An upward scroll this fast, in pixels a millisecond, is the reader heading somewhere, so the bar comes back. */
+const FLICK = 1.2;
 
 /**
- * On a small screen the bar hides while the reader scrolls down and comes back when they scroll up, so it costs no
- * reading space (Alden, reading on a phone). A class on the page, which only the small-screen styles act on.
+ * On a small screen the bar hides while the reader scrolls down and comes back when they scroll up far or fast, so it
+ * costs no reading space (Alden, reading on a phone). A class on the page, which only the small-screen styles act on.
  *
  * Only once the bar is stuck to the top: while what sits above it in the page (the PR's header) is still on screen,
  * the bar is in its place below it, and sliding it would make it jump up and down there (a phone's header is taller
@@ -58,15 +65,24 @@ function useHideOnScroll(bar: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
     const root = document.documentElement;
     let last = window.scrollY;
+    let lastAt = performance.now();
+    // Where the scroll last turned around, so the distance counts from there: a long slow scroll up adds up.
+    let turn = last;
+    let goingDown = true;
     const onScroll = () => {
       const now = window.scrollY;
-      if (Math.abs(now - last) < SCROLL_SLACK) return;
+      const at = performance.now();
+      if (now === last) return;
+      const down = now > last;
+      if (down !== goingDown) [turn, goingDown] = [last, down];
+      const speed = (last - now) / Math.max(at - lastAt, 1);
+      [last, lastAt] = [now, at];
       const height = bar.current?.getBoundingClientRect().height ?? 0;
       // Nothing above it when it heads the page, where it is stuck from the start, once scrolled a bar's height.
       const above = bar.current?.previousElementSibling?.getBoundingClientRect().bottom ?? -window.scrollY;
-      const stuck = above < -height;
-      root.classList.toggle("bar-hidden", stuck && now > last);
-      last = now;
+      if (!(above < -height)) return root.classList.remove("bar-hidden");
+      if (down && now - turn >= SCROLL_SLACK) root.classList.add("bar-hidden");
+      if (!down && (turn - now >= SHOW_AFTER || speed >= FLICK)) root.classList.remove("bar-hidden");
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
