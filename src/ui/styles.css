@@ -1243,6 +1243,11 @@ tr.comment-row td {
   color: var(--fg);
   font-weight: 500;
 }
+/* The definition among a name's places is the one most often wanted, so it is picked out in the accent. */
+.pop .where .defines {
+  color: var(--accent);
+  font-weight: 500;
+}
 .pop .snip {
   font-family: var(--font-mono);
   font-size: 12px;

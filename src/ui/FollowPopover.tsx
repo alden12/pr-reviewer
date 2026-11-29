@@ -38,7 +38,12 @@ export function FollowPopover() {
         <b>
           {shortPath(place.path)}:{place.newNumber}
         </b>
-        {place.defines && " · defined here"}
+        {place.defines && (
+          <>
+            {" · "}
+            <span className="defines">defined here</span>
+          </>
+        )}
       </span>
       <span className="snip">{place.text}</span>
     </button>
