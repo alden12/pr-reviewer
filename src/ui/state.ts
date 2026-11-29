@@ -89,6 +89,14 @@ export const isFolded = (review: Review, state: ViewState, path: string, hunkInd
   foldReason(review, path, hunkIndex) !== null && !state.showAll && !state.unfolded.has(blockKey(path, hunkIndex));
 
 /**
+ * Whether a block draws its code comments as comments rather than hiding each run behind a count (FLOW-48): when they
+ * are on, or in a block the review folded for being only comments, which once opened is open to read them. Without
+ * this, opening such a block showed only its counts, each to be opened again. Every other block keeps its counts.
+ */
+export const commentsShownIn = (review: Review, state: ViewState, path: string, hunkIndex: number): boolean =>
+  state.showComments || review.annotations.blocks[path]?.[hunkIndex]?.fold === "comments";
+
+/**
  * How many of a file's added and removed lines would be on screen with the file open: what is left to read in it
  * (FLOW-19). A line counts unless its block is folded, it is in a folded run, or it is a code comment while comments
  * are hidden. A file that is all folded reads +0, the cue to skip it.
@@ -100,7 +108,7 @@ export function fileShownCounts(review: Review, state: ViewState, path: string):
     const runs = state.showAll
       ? []
       : foldedRuns(review, path, hunkIndex).filter((run) => !state.unfolded.has(`${key}:${run.from}`));
-    const comments = state.showComments
+    const comments = commentsShownIn(review, state, path, hunkIndex)
       ? []
       : segmentHunk(hunk, path).flatMap((segment) => (segment.kind === "note" ? segment.lineIndices : []));
     return hunk.lines.filter(

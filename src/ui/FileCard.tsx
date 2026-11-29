@@ -20,7 +20,7 @@ import type { Hint, Section } from "../review/schema";
 import { keepingPlace } from "./keepPlace";
 import { Prose } from "./Prose";
 import { proseHtml } from "./backticks";
-import { blockKey, commentId, fileId, fileShownCounts, isFolded, lineId } from "./state";
+import { blockKey, commentId, commentsShownIn, fileId, fileShownCounts, isFolded, lineId } from "./state";
 
 const ROW_CLASS: Record<DiffLine[0], string> = { "+": "add", "-": "del", " ": "ctx" };
 
@@ -275,6 +275,7 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
   const translation = review.annotations.translation;
   const translations = state.translate ? translation?.lines[path] : undefined;
   const explains = review.annotations.blocks[path]?.[hunkIndex]?.explains ?? [];
+  const commentsShown = commentsShownIn(review, state, path, hunkIndex);
   const changed = changedRanges(hunk);
   const hints = new Map(
     (review.annotations.blocks[path]?.[hunkIndex]?.hints ?? []).map((hint) => [hint.line, hint] as const),
@@ -413,7 +414,7 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
     // comment a finding or decision is about shows, so the reader can see what it is about (android#39177: a decision
     // on what a KDoc said, with the KDoc hidden).
     const askedAbout = commentsAfter(segment.lineIndices).length + decisionsAfter(segment.lineIndices).length > 0;
-    if (!state.showComments && !askedAbout) {
+    if (!commentsShown && !askedAbout) {
       const indent = /^\s*/.exec(hunk.lines[first]?.[3] ?? "")?.[0] ?? "";
       const sign = segment.sign;
       const marker =
