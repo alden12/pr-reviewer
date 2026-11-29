@@ -1743,6 +1743,21 @@ tr.comment-row td {
   margin-bottom: 12px;
 }
 
+/*
+ * Inside attraverso's viewer the frame is already narrowed by the viewer's own sidebar, so a review takes all of it
+ * rather than centring in the 1280px a standalone tab keeps it to; prose keeps its own measure (`80ch`) either way.
+ * Nor a gap above the toolbar: the frame starts under nothing, and the toolbar's own padding is the space it keeps
+ * once pinned, so it looks the same before and after a scroll.
+ */
+.in-viewer .page {
+  max-width: none;
+  padding-top: 0;
+}
+/* The PR list likewise starts near the top of the frame, rather than 32px down as it does in a tab of its own. */
+.in-viewer .home {
+  padding-top: 12px;
+}
+
 /* Inside attraverso's viewer (`in-viewer`, main.tsx): the plan is in its sidebar, so no link back to it. */
 .in-viewer .home-head .back {
   display: none;
