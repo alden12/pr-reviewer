@@ -1,5 +1,6 @@
 import { createContext, useContext, type Dispatch } from "react";
 import type { Review } from "../review/model";
+import { languageOf } from "./highlight";
 import type { Action, ViewState } from "./state";
 
 export interface ReviewContextValue {
@@ -17,6 +18,10 @@ export function useReview(): ReviewContextValue {
   if (!value) throw new Error("useReview needs a ReviewContext above it");
   return value;
 }
+
+/** A finding or decision is about the file it is anchored in, so code in its prose is in that file's language. */
+export const anchorLanguage = (review: Review, id: string): string | null =>
+  languageOf(review.commentAnchors[id]?.path ?? "");
 
 export const shortPath = (path: string) => path.split("/").pop() ?? path;
 

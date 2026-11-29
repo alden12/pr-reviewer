@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  asCode,
   DEFAULT_SPAN_PREFERENCES,
   findSpans as findSpansWith,
   listed,
@@ -64,20 +65,20 @@ describe("findSpans", () => {
         from: 4,
         to: 10,
         kind: "types",
-        summary: "interface Context: work, clone, number, liveHead and 1 more",
+        summary: "`interface Context`: `work`, `clone`, `number`, `liveHead` and 1 more",
         preview: {
           lines: ["interface Context { work, clone, number, liveHead, project }"],
-          summary: "interface Context: work, clone, number, liveHead and 1 more",
+          summary: "`interface Context`: `work`, `clone`, `number`, `liveHead` and 1 more",
         },
       },
       {
         from: 12,
         to: 21,
         kind: "object",
-        summary: "const settings = { key0, key1, key2, key3 and 4 more }",
+        summary: "`const settings` = { `key0`, `key1`, `key2`, `key3` and 4 more }",
         preview: {
           lines: ["const settings = { key0, key1, key2, key3, key4, key5, … }"],
-          summary: "const settings = { key0, key1, key2, key3 and 4 more }",
+          summary: "`const settings` = { `key0`, `key1`, `key2`, `key3` and 4 more }",
         },
       },
     ]);
@@ -280,10 +281,10 @@ describe("findSpans", () => {
         from: 1,
         to: 12,
         kind: "types",
-        summary: "types: A, B, C, D",
+        summary: "types: `A`, `B`, `C`, `D`",
         preview: {
           lines: ["interface A { a }", "interface B { b }", "type C = A | B", "type D = { d }"],
-          summary: "types: A, B, C, D",
+          summary: "types: `A`, `B`, `C`, `D`",
         },
       },
     ]);
@@ -313,7 +314,7 @@ describe("findSpans", () => {
         from: 1,
         to: 14,
         kind: "types",
-        summary: "types: Node, Described, SyntaxNode, Rows",
+        summary: "types: `Node`, `Described`, `SyntaxNode`, `Rows`",
         preview: {
           lines: [
             "type Node = TreeSitter.Node",
@@ -321,14 +322,14 @@ describe("findSpans", () => {
             "interface SyntaxNode { from, to, described, … }",
             "type Rows = Set<number>",
           ],
-          summary: "types: Node, Described, SyntaxNode, Rows",
+          summary: "types: `Node`, `Described`, `SyntaxNode`, `Rows`",
         },
       },
     ]);
     // A lone declaration beside a one-liner is a run of two; the blank past the last one-liner stays out.
     expect(
       findSpans("src/a.ts", added("type Id = string;", "interface A {", "  a: Id;", "}", ""), DEFAULT_SPAN_PREFERENCES),
-    ).toMatchObject([{ from: 1, to: 4, summary: "types: Id, A" }]);
+    ).toMatchObject([{ from: 1, to: 4, summary: "types: `Id`, `A`" }]);
   });
 
   it("doesn't join a one-line type at an end across removed lines, or outside the hunk", () => {
@@ -343,7 +344,7 @@ describe("findSpans", () => {
       ],
     };
     expect(findSpans("src/a.ts", across, DEFAULT_SPAN_PREFERENCES)).toMatchObject([
-      { from: 2, to: 4, summary: "interface A: a" },
+      { from: 2, to: 4, summary: "`interface A`: `a`" },
     ]);
     // The one-liner is in the file but above the hunk.
     const file = ["type Id = string;", "interface A {", "  a: Id;", "}"];
@@ -368,7 +369,7 @@ describe("findSpans", () => {
       ],
     };
     expect(findSpans("src/a.ts", above, DEFAULT_SPAN_PREFERENCES)).toMatchObject([
-      { from: 2, to: 5, summary: "types: B, C", preview: { lines: ["type B = number", "interface C { c }"] } },
+      { from: 2, to: 5, summary: "types: `B`, `C`", preview: { lines: ["type B = number", "interface C { c }"] } },
     ]);
     // Below, the same the other way round.
     const below: Hunk = {
@@ -383,7 +384,7 @@ describe("findSpans", () => {
       ],
     };
     expect(findSpans("src/a.ts", below, DEFAULT_SPAN_PREFERENCES)).toMatchObject([
-      { from: 1, to: 4, summary: "types: C, B" },
+      { from: 1, to: 4, summary: "types: `C`, `B`" },
     ]);
     // A further one-liner in the file but above the hunk leaves the nearer one, inside it, to join.
     const file = ["type A = string;", "type B = number;", "interface C {", "  c: B;", "}"];
@@ -392,7 +393,7 @@ describe("findSpans", () => {
       lines: file.slice(1).map((text, index): Hunk["lines"][number] => ["+", null, index + 2, text]),
     };
     expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES, file.join("\n"))).toMatchObject([
-      { from: 2, to: 5, summary: "types: B, C" },
+      { from: 2, to: 5, summary: "types: `B`, `C`" },
     ]);
   });
 
@@ -412,7 +413,7 @@ describe("findSpans", () => {
         ),
         DEFAULT_SPAN_PREFERENCES,
       ),
-    ).toMatchObject([{ from: 1, to: 8, summary: "types: A, S, T, U" }]);
+    ).toMatchObject([{ from: 1, to: 8, summary: "types: `A`, `S`, `T`, `U`" }]);
   });
 
   it("previews a type with nothing to list by its own text, and a Rust struct by its name, not its attribute", () => {
@@ -520,10 +521,10 @@ describe("findSpans", () => {
         from: 1,
         to: 9,
         kind: "object",
-        summary: "const { name0, name1, name2, name3 and 3 more }",
+        summary: "`const` { `name0`, `name1`, `name2`, `name3` and 3 more }",
         preview: {
           lines: ["const { name0, name1, name2, name3, name4, name5, … }"],
-          summary: "const { name0, name1, name2, name3 and 3 more }",
+          summary: "`const` { `name0`, `name1`, `name2`, `name3` and 3 more }",
         },
       },
     ]);
@@ -539,7 +540,7 @@ describe("findSpans", () => {
     );
     expect(
       findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES).map((span) => [span.from, span.to, span.summary]),
-    ).toEqual([[1, 9, "const { n0, n1, n2, n3 and 3 more }"]]);
+    ).toEqual([[1, 9, "`const` { `n0`, `n1`, `n2`, `n3` and 3 more }"]]);
   });
 
   it("parses the whole file when given it, so a hunk opening inside a comment still finds its spans", () => {
@@ -606,6 +607,13 @@ describe("findSpans", () => {
         DEFAULT_SPAN_PREFERENCES,
       ),
     ).toEqual([{ from: 1, to: 2, kind: "imports", summary: "2 import lines" }]);
+  });
+});
+
+describe("asCode", () => {
+  it("puts a name in backticks, but leaves one holding a backtick bare so the pair can't end inside it", () => {
+    expect(asCode("interface Context")).toBe("`interface Context`");
+    expect(asCode("`my test`")).toBe("`my test`");
   });
 });
 

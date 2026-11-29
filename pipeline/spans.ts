@@ -31,6 +31,13 @@ export const listed = (keys: string[], shown = 4): string =>
   keys.length <= shown ? keys.join(", ") : `${keys.slice(0, shown).join(", ")} and ${keys.length - shown} more`;
 
 /**
+ * A name in a summary code wrote, in backticks, so the app draws it as code (FLOW-46): code knows it is a name, where
+ * the judge would have to guess, and a summary the judge leaves as written must still equal `preview.summary`. One
+ * already holding a backtick (Kotlin's `` `my test` ``) is left bare, since a backtick inside would end the pair.
+ */
+export const asCode = (name: string): string => (name.includes("`") ? name : `\`${name}\``);
+
+/**
  * Keys on one line of a span's preview before it ends in `…` (FLOW-25): fewer on each line of a run of types, where
  * the lines between them say what is there, and more for a span that is one thing, whose one line is all there is.
  */
@@ -50,6 +57,8 @@ type PreviewPart = { head: string; open: string; close: string; keys: string[] }
 interface Found {
   span: Span;
   parts: PreviewPart[];
+  /** A type's declared name (`interface Context`), for a run of types to list: the summary holds it in backticks. */
+  name?: string;
 }
 
 /**
@@ -175,8 +184,8 @@ export function findSpans(
     const opening = lines[from]!.text.trim().replace(/^[}\])]+[,;]?\s*(=\s*)?/, "");
     const summary =
       found.kind === "types"
-        ? `${found.name}${found.keys.length > 0 ? `: ${listed(found.keys)}` : ""}`
-        : `${opening.replace(/\s*[({]+\s*$/, "")} { ${listed(found.keys)} }`.trim();
+        ? `${asCode(found.name)}${found.keys.length > 0 ? `: ${listed(found.keys.map(asCode))}` : ""}`
+        : objectSummary(opening.replace(/\s*[({]+\s*$/, ""), found.keys);
     // A type is previewed by the line that names it, opening its members (`type X struct {`, `interface B extends A
     // {`), which a Rust struct's first line is not (its `#[derive]`); by its name where that line opens nothing
     // (Python's `class Foo:`), and one with no members by its own text, which is what it says.
@@ -197,7 +206,11 @@ export function findSpans(
         : { head: `${found.name} `, open: "{", close: "}", keys: found.keys };
     };
     const part = found.kind === "types" ? typePart() : openingPart(opening.replace(VISIBILITY, ""), found.keys);
-    return { span: { from: lines[from]!.number, to: lines[to]!.number, kind: found.kind, summary }, parts: [part] };
+    return {
+      span: { from: lines[from]!.number, to: lines[to]!.number, kind: found.kind, summary },
+      parts: [part],
+      name: found.name,
+    };
   };
   // A span that reaches past the hunk (the object a hunk sits inside) isn't this hunk's: look inside it instead.
   const visit = (node: SyntaxNode): Found[] => {
@@ -220,6 +233,16 @@ export function findSpans(
     );
   return [...imports, ...runsOfTypes(found, lines, joinable).map(withPreview)].sort((a, b) => a.from - b.from);
 }
+
+/**
+ * An object's summary, its opening and keys as code: `` `const settings` = { `a`, `b` and 2 more } ``. The `=` stays
+ * outside, so the name it binds reads as a name rather than a fragment of a statement.
+ */
+const objectSummary = (head: string, keys: string[]): string => {
+  const bound = /^(.*?)\s*=$/.exec(head)?.[1];
+  const opening = bound !== undefined ? `${asCode(bound)} = ` : head === "" ? "" : `${asCode(head)} `;
+  return `${opening}{ ${listed(keys.map(asCode))} }`;
+};
 
 /** Runs of import lines, at least two long, broken where removed lines sit between two (`breaksBefore`). */
 function importSpans(
@@ -250,9 +273,9 @@ interface Run extends Found {
 }
 
 /**
- * Type declarations next to each other fold as one span, `types: Context, Earlier, StepBase and 2 more`, rather than
- * one each: a reader skimming past types wants to skip them once, and a heading over the run doesn't then sit above a
- * mix of shown and folded types. A one-line type joins the run wherever it sits beside it, between two declarations or
+ * Type declarations next to each other fold as one span, ``types: `Context`, `Earlier`, `StepBase` and 2 more``,
+ * rather than one each: a reader skimming past types wants to skip them once, and a heading over the run doesn't then
+ * sit above a mix of shown and folded types. A one-line type joins the run wherever it sits beside it, between two declarations or
  * at either end (FLOW-25): one left out at an end showed above a folded run as if it were the one that mattered.
  */
 function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, to: number) => boolean): Found[] {
@@ -263,7 +286,7 @@ function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, 
   };
   const oneLinerName = (number: number) => ONE_LINE_TYPE.exec(textAt.get(number) ?? "")?.[1] ?? [];
   // A declaration's name is the last word before its members, whatever its keyword (`enum class Mode: PLAY, STOP`).
-  const nameOf = (span: Span) => span.summary.split(": ")[0]!.split(" ").at(-1) ?? span.summary;
+  const nameOf = (each: Found) => (each.name ?? "").split(" ").at(-1) ?? "";
   const runs = found.reduce<Run[]>((built, each) => {
     const last = built.at(-1);
     const between =
@@ -275,13 +298,13 @@ function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, 
       last.span.kind === "types" &&
       each.span.kind === "types" &&
       between.every((number) => BETWEEN_TYPES.test(textAt.get(number) ?? ""));
-    if (!adjacent) return [...built, { ...each, names: [nameOf(each.span)] }];
+    if (!adjacent) return [...built, { ...each, names: [nameOf(each)] }];
     // A one-line type between them folds with the run, so it is named in the summary and previewed too.
     return [
       ...built.slice(0, -1),
       {
         span: { ...last.span, to: each.span.to },
-        names: [...last.names, ...between.flatMap(oneLinerName), nameOf(each.span)],
+        names: [...last.names, ...between.flatMap(oneLinerName), nameOf(each)],
         parts: [...last.parts, ...between.flatMap(oneLiner), ...each.parts],
       },
     ];
@@ -307,7 +330,7 @@ function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, 
     const names = [...above.flatMap(oneLinerName), ...run.names, ...below.flatMap(oneLinerName)];
     const span = { ...run.span, from, to };
     return {
-      span: names.length > 1 ? { ...span, summary: `types: ${listed(names)}` } : span,
+      span: names.length > 1 ? { ...span, summary: `types: ${listed(names.map(asCode))}` } : span,
       parts: [...above.flatMap(oneLiner), ...run.parts, ...below.flatMap(oneLiner)],
     };
   });

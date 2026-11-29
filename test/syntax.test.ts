@@ -48,7 +48,7 @@ describe("Rust, by tree-sitter", () => {
       "    Record,",
       "}",
     );
-    expect(spans("src/clip.rs", hunk)).toEqual([[1, 10, "types: Clip, Mode"]]);
+    expect(spans("src/clip.rs", hunk)).toEqual([[1, 10, "types: `Clip`, `Mode`"]]);
   });
 
   it("summarises a long struct literal by its fields, but never a parameter's pattern", () => {
@@ -60,12 +60,14 @@ describe("Rust, by tree-sitter", () => {
       "    }",
       "}",
     );
-    expect(spans("src/make.rs", hunk)).toEqual([[2, 11, "Clip { field0, field1, field2, field3 and 4 more }"]]);
+    expect(spans("src/make.rs", hunk)).toEqual([
+      [2, 11, "`Clip` { `field0`, `field1`, `field2`, `field3` and 4 more }"],
+    ]);
   });
 
   it("reads a string holding braces as a string", () => {
     const hunk = added('const OPEN: &str = "{";', "struct Point {", "    x: f32,", "    y: f32,", "}");
-    expect(spans("src/point.rs", hunk)).toEqual([[2, 5, "struct Point: x, y"]]);
+    expect(spans("src/point.rs", hunk)).toEqual([[2, 5, "`struct Point`: `x`, `y`"]]);
   });
 
   it("falls back to the regex without the parsers", () => {
@@ -227,10 +229,10 @@ describe("the other languages", () => {
     );
     expect(spans("engine/clip.go", hunk)).toEqual([
       [1, 4, "4 import lines"],
-      [6, 13, "types: Clip, Player"],
+      [6, 13, "types: `Clip`, `Player`"],
     ]);
     const single = added("type Clip struct {", "    Start    int", "    Len, End int", "}");
-    expect(spans("engine/clip.go", single)).toEqual([[1, 4, "struct Clip: Start, Len, End"]]);
+    expect(spans("engine/clip.go", single)).toEqual([[1, 4, "`struct Clip`: `Start`, `Len`, `End`"]]);
   });
 
   it("Python: a decorated class from its decorator, a long dict by its keys, # comments", () => {
@@ -251,8 +253,8 @@ describe("the other languages", () => {
     );
     expect(spans("engine/clip.py", hunk)).toEqual([
       [1, 3, "3 import lines"],
-      [6, 9, "class Clip: start, play"],
-      [11, 19, "DEFAULTS = { key0, key1, key2, key3 and 3 more }"],
+      [6, 9, "`class Clip`: `start`, `play`"],
+      [11, 19, "`DEFAULTS` = { `key0`, `key1`, `key2`, `key3` and 3 more }"],
     ]);
     expect(rows("engine/clip.py", "x = 1  # tail", "# own line", 's = "# not a comment"')).toEqual([1]);
   });
@@ -272,10 +274,10 @@ describe("the other languages", () => {
     );
     expect(spans("app/Settings.kt", hunk)).toEqual([
       [1, 2, "2 import lines"],
-      [4, 10, "types: Settings, Mode"],
+      [4, 10, "types: `Settings`, `Mode`"],
     ]);
     const single = added("enum class Mode {", "    PLAY, STOP", "}");
-    expect(spans("app/Mode.kt", single)).toEqual([[1, 3, "enum class Mode: PLAY, STOP"]]);
+    expect(spans("app/Mode.kt", single)).toEqual([[1, 3, "`enum class Mode`: `PLAY`, `STOP`"]]);
   });
 
   it("Swift: a struct and an enum by their members, the keyword kept", () => {
@@ -286,9 +288,9 @@ describe("the other languages", () => {
       "    func play() {}",
       "}",
     );
-    expect(spans("App/Clip.swift", struct)).toEqual([[1, 5, "struct Clip: start, length, play"]]);
+    expect(spans("App/Clip.swift", struct)).toEqual([[1, 5, "`struct Clip`: `start`, `length`, `play`"]]);
     const enumeration = added("enum Mode {", "    case play, stop", "    case record(Int)", "}");
-    expect(spans("App/Mode.swift", enumeration)).toEqual([[1, 4, "enum Mode: play, stop, record"]]);
+    expect(spans("App/Mode.swift", enumeration)).toEqual([[1, 4, "`enum Mode`: `play`, `stop`, `record`"]]);
   });
 
   it("Scala: a case class by its fields, a trait by its members, a Scala 3 enum", () => {
@@ -303,10 +305,10 @@ describe("the other languages", () => {
     );
     expect(spans("src/Player.scala", hunk)).toEqual([
       [1, 2, "2 import lines"],
-      [4, 7, "trait Player: play, rate"],
+      [4, 7, "`trait Player`: `play`, `rate`"],
     ]);
     const enumeration = added("enum Mode {", "  case Play, Stop", "}");
-    expect(spans("src/Mode.scala", enumeration)).toEqual([[1, 3, "enum Mode: Play, Stop"]]);
+    expect(spans("src/Mode.scala", enumeration)).toEqual([[1, 3, "`enum Mode`: `Play`, `Stop`"]]);
   });
 });
 

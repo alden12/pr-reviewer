@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { Decision as DecisionAnnotation } from "../review/schema";
-import { useReview } from "./context";
-import { languageOf } from "./highlight";
+import { anchorLanguage, useReview } from "./context";
 import { Prose } from "./Prose";
 
 /**
@@ -23,7 +22,7 @@ export function Decision({ decision }: { decision: DecisionAnnotation }) {
     <div className="decision-card">
       <div className="head">
         <span className="pill decision">decision</span>
-        <Prose text={decision.title} language={languageOf(review.commentAnchors[decision.id]?.path ?? "")} />
+        <Prose text={decision.title} language={anchorLanguage(review, decision.id)} />
       </div>
       <p>{decision.body}</p>
       <ol className="options">
