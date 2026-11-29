@@ -60,8 +60,26 @@ describe("findSpans", () => {
     );
     expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES)).toEqual([
       { from: 1, to: 2, kind: "imports", summary: "2 import lines" },
-      { from: 4, to: 10, kind: "types", summary: "interface Context: work, clone, number, liveHead and 1 more" },
-      { from: 12, to: 21, kind: "object", summary: "const settings = { key0, key1, key2, key3 and 4 more }" },
+      {
+        from: 4,
+        to: 10,
+        kind: "types",
+        summary: "interface Context: work, clone, number, liveHead and 1 more",
+        preview: {
+          lines: ["interface Context { work, clone, number, liveHead, project }"],
+          summary: "interface Context: work, clone, number, liveHead and 1 more",
+        },
+      },
+      {
+        from: 12,
+        to: 21,
+        kind: "object",
+        summary: "const settings = { key0, key1, key2, key3 and 4 more }",
+        preview: {
+          lines: ["const settings = { key0, key1, key2, key3, key4, key5, … }"],
+          summary: "const settings = { key0, key1, key2, key3 and 4 more }",
+        },
+      },
     ]);
   });
 
@@ -258,8 +276,125 @@ describe("findSpans", () => {
       "};",
     );
     expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES)).toEqual([
-      { from: 1, to: 12, kind: "types", summary: "types: A, B, C, D" },
+      {
+        from: 1,
+        to: 12,
+        kind: "types",
+        summary: "types: A, B, C, D",
+        preview: {
+          lines: ["interface A { a }", "interface B { b }", "type C = A | B", "type D = { d }"],
+          summary: "types: A, B, C, D",
+        },
+      },
     ]);
+  });
+
+  it("joins a one-line type to a run from either end, so none shows beside a folded run", () => {
+    const hunk = added(
+      "export type Node = TreeSitter.Node;",
+      "",
+      "export interface Described {",
+      "  kind: string;",
+      "  name: string;",
+      "  keys: string[];",
+      "}",
+      "export interface SyntaxNode {",
+      "  from: number;",
+      "  to: number;",
+      "  described: Described | null;",
+      "  children: () => SyntaxNode[];",
+      "}",
+      "type Rows = Set<number>;",
+      "",
+      "const after = 1;",
+    );
+    expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES)).toEqual([
+      {
+        from: 1,
+        to: 14,
+        kind: "types",
+        summary: "types: Node, Described, SyntaxNode, Rows",
+        preview: {
+          lines: [
+            "type Node = TreeSitter.Node",
+            "interface Described { kind, name, keys }",
+            "interface SyntaxNode { from, to, described, … }",
+            "type Rows = Set<number>",
+          ],
+          summary: "types: Node, Described, SyntaxNode, Rows",
+        },
+      },
+    ]);
+    // A lone declaration beside a one-liner is a run of two; the blank past the last one-liner stays out.
+    expect(
+      findSpans("src/a.ts", added("type Id = string;", "interface A {", "  a: Id;", "}", ""), DEFAULT_SPAN_PREFERENCES),
+    ).toMatchObject([{ from: 1, to: 4, summary: "types: Id, A" }]);
+  });
+
+  it("doesn't join a one-line type at an end across removed lines, or outside the hunk", () => {
+    const across: Hunk = {
+      context: "",
+      lines: [
+        ["+", null, 1, "type Id = string;"],
+        ["-", 2, null, "const removed = 1;"],
+        ["+", null, 2, "interface A {"],
+        ["+", null, 3, "  a: Id;"],
+        ["+", null, 4, "}"],
+      ],
+    };
+    expect(findSpans("src/a.ts", across, DEFAULT_SPAN_PREFERENCES)).toMatchObject([
+      { from: 2, to: 4, summary: "interface A: a" },
+    ]);
+    // The one-liner is in the file but above the hunk.
+    const file = ["type Id = string;", "interface A {", "  a: Id;", "}"];
+    const hunk: Hunk = {
+      context: "",
+      lines: file.slice(1).map((text, index): Hunk["lines"][number] => ["+", null, index + 2, text]),
+    };
+    expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES, file.join("\n"))).toMatchObject([{ from: 2, to: 4 }]);
+  });
+
+  it("previews a type with nothing to list by its own text, and a Rust struct by its name, not its attribute", () => {
+    expect(
+      findSpans("src/a.ts", added("export type Status =", '  | "open"', '  | "closed";'), DEFAULT_SPAN_PREFERENCES)[0]
+        ?.preview?.lines,
+    ).toEqual(['type Status = | "open" | "closed"']);
+    expect(
+      findSpans(
+        "a.rs",
+        added("#[derive(Debug)]", "pub struct S {", "    a: u8,", "    b: u8,", "}", "pub type T = u8;"),
+        DEFAULT_SPAN_PREFERENCES,
+      )[0]?.preview?.lines,
+    ).toEqual(["struct S { a, b }", "type T = u8"]);
+    // Go's keyword after the name, and Kotlin's parameters, read as the code writes them.
+    expect(
+      findSpans("a.go", added("type Clip struct {", "\tStart int", "\tEnd   int", "}"), DEFAULT_SPAN_PREFERENCES)[0]
+        ?.preview?.lines,
+    ).toEqual(["type Clip struct { Start, End }"]);
+    expect(
+      findSpans(
+        "a.kt",
+        added("data class Clip(", "    val start: Int,", "    val end: Int,", ")"),
+        DEFAULT_SPAN_PREFERENCES,
+      )[0]?.preview?.lines,
+    ).toEqual(["data class Clip(start, end)"]);
+  });
+
+  it("previews an object by its opening and keys, its call's brackets closed, and imports not at all", () => {
+    const schema = added(
+      "export const findingSchema = z.strictObject({",
+      ...Array.from({ length: 8 }, (_, index) => `  key${index}: ${index},`),
+      "});",
+    );
+    expect(findSpans("src/a.ts", schema, DEFAULT_SPAN_PREFERENCES)[0]?.preview?.lines).toEqual([
+      "const findingSchema = z.strictObject({ key0, key1, key2, key3, key4, key5, … })",
+    ]);
+    const imports = findSpans(
+      "src/a.ts",
+      added('import { a } from "./a";', 'import { b } from "./b";'),
+      DEFAULT_SPAN_PREFERENCES,
+    );
+    expect(imports[0]?.preview).toBeUndefined();
   });
 
   it("reads strings, regexes and comments in one pass, so none hides the others", () => {
@@ -320,7 +455,16 @@ describe("findSpans", () => {
   it("summarises long destructuring with its names", () => {
     const hunk = added("const {", ...Array.from({ length: 7 }, (_, index) => `  name${index},`), "} = props;");
     expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES)).toEqual([
-      { from: 1, to: 9, kind: "object", summary: "const { name0, name1, name2, name3 and 3 more }" },
+      {
+        from: 1,
+        to: 9,
+        kind: "object",
+        summary: "const { name0, name1, name2, name3 and 3 more }",
+        preview: {
+          lines: ["const { name0, name1, name2, name3, name4, name5, … }"],
+          summary: "const { name0, name1, name2, name3 and 3 more }",
+        },
+      },
     ]);
   });
 

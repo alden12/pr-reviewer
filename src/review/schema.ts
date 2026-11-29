@@ -74,6 +74,18 @@ export const spanSchema = z.strictObject({
   kind: z.string(),
   summary: z.string(),
   /**
+   * What is inside, one line of code per thing (FLOW-25): `interface Described { kind, name, keys }`, `type Node =
+   * TreeSitter.Node`, its keys already cut to a few. Lines of code in the file's own language rather than names and
+   * keys as data, because how a declaration reads differs by language (a Rust `struct`, a Kotlin `data class`, an
+   * object's call around its braces) and only the pipeline has the grammar: the app highlights each line as it would
+   * the code, knowing nothing of the language. Written by code for the spans it finds; a span the judge adds has none,
+   * and neither has an older review's, so the app falls back to `summary` alone.
+   *
+   * Its `summary` is the one code wrote beside the lines: while the span's own `summary` still reads the same, it only
+   * restates them and the app leaves it out; one the judge reworded (what the thing is for) shows above them.
+   */
+  preview: z.strictObject({ lines: z.array(z.string().min(1)).min(1), summary: z.string() }).optional(),
+  /**
    * `old`: `from` and `to` are old line numbers, folding a run of removed lines on its own, such as a deleted body
    * sitting between two new lines (#169), which a range of new lines can't reach without hiding the new ones around it.
    */

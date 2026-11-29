@@ -23,7 +23,9 @@ Each entry may carry `spans`: runs of new lines (`from` and `to`, inclusive new 
 line. Code has already found imports, type declarations and long object literals; read their summaries and fix any
 that say less than they could. **A summary says what the thing is for**, not only what's in it: "the imports for
 following names" rather than "4 import lines", "the contract between review and fix" for a schema other steps read.
-Never say a count twice ("2 more lines (2 lines)").
+Never say a count twice ("2 more lines (2 lines)"). A span code found carries a `preview`, the lines of code the app
+draws for what is inside it: keep it as it is when you keep the span, and leave a summary that would only restate it
+as code wrote it, which the app then leaves out.
 
 - **Add the ones only judgement finds: near-duplicates** (FLOW-11). The hand-over's `alike:` lines are code's
   candidates (chunks shaped alike once names and strings are blanked), and its `copies:` lines the same code word for word in two places (two files, often): look at each, and fold the ones that really

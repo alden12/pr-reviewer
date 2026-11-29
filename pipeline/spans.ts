@@ -31,6 +31,66 @@ export const listed = (keys: string[], shown = 4): string =>
   keys.length <= shown ? keys.join(", ") : `${keys.slice(0, shown).join(", ")} and ${keys.length - shown} more`;
 
 /**
+ * Keys on one line of a span's preview before it ends in `…` (FLOW-25): fewer on each line of a run of types, where
+ * the lines between them say what is there, and more for a span that is one thing, whose one line is all there is.
+ */
+export const PREVIEW_KEYS_IN_RUN = 3;
+export const PREVIEW_KEYS_ALONE = 6;
+/** How long a declaration with nothing to list (`type Status = "a" | "b"` over several lines) runs before `…`. */
+const PREVIEW_WIDTH = 80;
+
+/**
+ * One thing inside a span, as its preview line will say it: a name or an opening and its keys between brackets, or a
+ * line of code already short enough to show as it is (a one-line type). Kept apart until the span is whole, since how
+ * many keys a line shows depends on how many lines the span ends up with.
+ */
+type PreviewPart = { head: string; open: string; close: string; keys: string[] } | { text: string };
+
+/** A span as found, with the parts of its preview. */
+interface Found {
+  span: Span;
+  parts: PreviewPart[];
+}
+
+/** A declaration's keyword prefixes that say only where it is visible, which a preview has no room for. */
+const VISIBILITY = /^(export\s+(default\s+)?|pub(\([a-z]+\))?\s+)/;
+
+const CLOSER: Record<string, string> = { "{": "}", "(": ")", "[": "]" };
+
+/** `interface Described { kind, name, keys }`, `const schema = z.strictObject({ id, kind, path, … })`. */
+const previewLine = (part: PreviewPart, keysShown: number): string => {
+  if ("text" in part) return part.text;
+  const keys = part.keys.length <= keysShown ? part.keys : [...part.keys.slice(0, keysShown), "…"];
+  // Spaced inside braces, as the code's own formatting writes them, and not inside a parameter list's parentheses.
+  const pad = part.open.endsWith("{") ? " " : "";
+  return `${part.head}${part.open}${pad}${keys.join(", ")}${pad}${part.close}`;
+};
+
+/** An object's opening line as a preview part: the text before its brackets, and the brackets it opened. */
+const openingPart = (opening: string, keys: string[]): PreviewPart => {
+  const [, head = opening, open = ""] = /^(.*?\s*)([({[]+)$/.exec(opening) ?? [];
+  const opened = open === "" ? "{" : open;
+  const close = [...opened]
+    .reverse()
+    .map((bracket) => CLOSER[bracket] ?? "")
+    .join("");
+  return { head: open === "" ? `${head} ` : head, open: opened, close, keys };
+};
+
+/** A declaration with no keys, said by its own text on one line, shortened past `PREVIEW_WIDTH`. */
+const textPart = (text: string): PreviewPart => {
+  const flat = text.replace(/\s+/g, " ").trim().replace(VISIBILITY, "").replace(/;$/, "");
+  return { text: flat.length <= PREVIEW_WIDTH ? flat : `${flat.slice(0, PREVIEW_WIDTH).trimEnd()} …` };
+};
+
+/** The preview a span carries: its lines, and the summary code wrote beside them (see `spanSchema`). */
+const withPreview = ({ span, parts }: Found): Span => {
+  if (parts.length === 0) return span;
+  const keysShown = parts.length > 1 ? PREVIEW_KEYS_IN_RUN : PREVIEW_KEYS_ALONE;
+  return { ...span, preview: { lines: parts.map((part) => previewLine(part, keysShown)), summary: span.summary } };
+};
+
+/**
  * The spans code finds in one hunk of `path`. A real parser reads the code, so strings, regexes, templates
  * and JSX are what they are, not guessed from the characters around a bracket (an earlier scanner was, and broke
  * three ways in three fixes). Given the whole file at the head (`fileText`), it parses that and keeps the spans inside
@@ -91,7 +151,7 @@ export function findSpans(
   const imports = preferences.imports
     ? importSpans(hunkLines, (line) => importNumbers.has(line.number), afterRemoved)
     : [];
-  const spanOf = (node: SyntaxNode): Span | null => {
+  const spanOf = (node: SyntaxNode): Found | null => {
     const found = node.described;
     if (found === null) return null;
     const minimum = preferences[found.kind === "types" ? "types" : "objects"];
@@ -103,21 +163,48 @@ export function findSpans(
       found.kind === "types"
         ? `${found.name}${found.keys.length > 0 ? `: ${listed(found.keys)}` : ""}`
         : `${opening.replace(/\s*[({]+\s*$/, "")} { ${listed(found.keys)} }`.trim();
-    return { from: lines[from]!.number, to: lines[to]!.number, kind: found.kind, summary };
+    // A type is previewed by the line that names it, opening its members (`type X struct {`, `interface B extends A
+    // {`), which a Rust struct's first line is not (its `#[derive]`); by its name where that line opens nothing
+    // (Python's `class Foo:`), and one with no members by its own text, which is what it says.
+    const text = () =>
+      lines
+        .slice(from, to + 1)
+        .map((line) => line.text)
+        .join(" ");
+    const word = found.name.split(" ").at(-1) ?? found.name;
+    const naming = lines
+      .slice(from, to + 1)
+      .map((line) => line.text.trim().replace(VISIBILITY, ""))
+      .find((line) => new RegExp(`(^|\\W)${word.replace(/[$]/g, "\\$&")}(\\W|$)`).test(line));
+    const typePart = (): PreviewPart => {
+      if (found.keys.length === 0) return textPart(text());
+      return naming !== undefined && /[({[]$/.test(naming)
+        ? openingPart(naming, found.keys)
+        : { head: `${found.name} `, open: "{", close: "}", keys: found.keys };
+    };
+    const part = found.kind === "types" ? typePart() : openingPart(opening.replace(VISIBILITY, ""), found.keys);
+    return { span: { from: lines[from]!.number, to: lines[to]!.number, kind: found.kind, summary }, parts: [part] };
   };
   // A span that reaches past the hunk (the object a hunk sits inside) isn't this hunk's: look inside it instead.
-  const visit = (node: SyntaxNode): Span[] => {
-    const span = spanOf(node);
-    const fits = span !== null && inHunk.has(span.from) && inHunk.has(span.to) && !editedInside(span);
-    return fits ? [span] : node.children().flatMap(visit);
+  const visit = (node: SyntaxNode): Found[] => {
+    const found = spanOf(node);
+    const fits =
+      found !== null && inHunk.has(found.span.from) && inHunk.has(found.span.to) && !editedInside(found.span);
+    return fits ? [found] : node.children().flatMap(visit);
   };
   const found = visit(parsed.root)
-    .sort((a, b) => a.from - b.from)
-    .reduce<Span[]>((kept, span) => {
+    .sort((a, b) => a.span.from - b.span.from)
+    .reduce<Found[]>((kept, each) => {
       const last = kept.at(-1);
-      return last !== undefined && span.from <= last.to ? kept : [...kept, span];
+      return last !== undefined && each.span.from <= last.span.to ? kept : [...kept, each];
     }, []);
-  return [...imports, ...runsOfTypes(found, lines)].sort((a, b) => a.from - b.from);
+  // A one-line type can join a run from either end only over the hunk's own new lines, and never across removed ones,
+  // which would fold with it.
+  const joinable = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, offset) => from + offset).every(
+      (number, index) => inHunk.has(number) && (index === 0 || !afterRemoved.has(number)),
+    );
+  return [...imports, ...runsOfTypes(found, lines, joinable).map(withPreview)].sort((a, b) => a.from - b.from);
 }
 
 /** Runs of import lines, at least two long, broken where removed lines sit between two (`breaksBefore`). */
@@ -148,34 +235,72 @@ function importSpans(
  * (Rust's `#[derive]`), a one-line type.
  */
 const BETWEEN_TYPES = /^\s*($|\/\/|\/\*|\*|#\[|(export\s+|pub(\([a-z]+\))?\s+)?type\s+\w+[^{]*;\s*$)/;
+/** A one-line type, and its name. */
+const ONE_LINE_TYPE = /^\s*(?:export\s+|pub(?:\([a-z]+\))?\s+)?type\s+(\w+)[^{]*;\s*$/;
+
+/** A run of types being built: the span, the names its summary lists, and its preview's parts. */
+interface Run extends Found {
+  names: string[];
+}
 
 /**
  * Type declarations next to each other fold as one span, `types: Context, Earlier, StepBase and 2 more`, rather than
  * one each: a reader skimming past types wants to skip them once, and a heading over the run doesn't then sit above a
- * mix of shown and folded types.
+ * mix of shown and folded types. A one-line type joins the run wherever it sits beside it, between two declarations or
+ * at either end (FLOW-25): one left out at an end showed above a folded run as if it were the one that mattered.
  */
-function runsOfTypes(spans: Span[], lines: NewLine[]): Span[] {
+function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, to: number) => boolean): Found[] {
   const textAt = new Map(lines.map((line) => [line.number, line.text]));
+  const oneLiner = (number: number): PreviewPart[] => {
+    const text = textAt.get(number) ?? "";
+    return ONE_LINE_TYPE.test(text) ? [textPart(text)] : [];
+  };
+  const oneLinerName = (number: number) => ONE_LINE_TYPE.exec(textAt.get(number) ?? "")?.[1] ?? [];
   // A declaration's name is the last word before its members, whatever its keyword (`enum class Mode: PLAY, STOP`).
   const nameOf = (span: Span) => span.summary.split(": ")[0]!.split(" ").at(-1) ?? span.summary;
-  const runs = spans.reduce<{ span: Span; names: string[] }[]>((found, span) => {
-    const last = found.at(-1);
+  const runs = found.reduce<Run[]>((built, each) => {
+    const last = built.at(-1);
     const between =
       last === undefined
         ? []
-        : Array.from({ length: span.from - last.span.to - 1 }, (_, offset) => last.span.to + 1 + offset);
+        : Array.from({ length: each.span.from - last.span.to - 1 }, (_, offset) => last.span.to + 1 + offset);
     const adjacent =
       last !== undefined &&
       last.span.kind === "types" &&
-      span.kind === "types" &&
+      each.span.kind === "types" &&
       between.every((number) => BETWEEN_TYPES.test(textAt.get(number) ?? ""));
-    if (!adjacent) return [...found, { span, names: [nameOf(span)] }];
-    // A one-line type between them folds with the run, so it is named in the summary too.
-    const oneLiners = between.flatMap(
-      (number) => /^\s*(?:export\s+|pub(?:\([a-z]+\))?\s+)?type\s+(\w+)/.exec(textAt.get(number) ?? "")?.[1] ?? [],
-    );
-    const names = [...last.names, ...oneLiners, nameOf(span)];
-    return [...found.slice(0, -1), { span: { ...last.span, to: span.to }, names }];
+    if (!adjacent) return [...built, { ...each, names: [nameOf(each.span)] }];
+    // A one-line type between them folds with the run, so it is named in the summary and previewed too.
+    return [
+      ...built.slice(0, -1),
+      {
+        span: { ...last.span, to: each.span.to },
+        names: [...last.names, ...between.flatMap(oneLinerName), nameOf(each.span)],
+        parts: [...last.parts, ...between.flatMap(oneLiner), ...each.parts],
+      },
+    ];
   }, []);
-  return runs.map(({ span, names }) => (names.length > 1 ? { ...span, summary: `types: ${listed(names)}` } : span));
+  return runs.map((run) => {
+    if (run.span.kind !== "types") return run;
+    // The one-line types beside the run at each end: the furthest one reached over lines that could sit between types.
+    const reach = (start: number, step: 1 | -1): number[] => {
+      const walked = Array.from({ length: lines.length }, (_, offset) => start + step * (offset + 1));
+      const stop = walked.findIndex((number) => !textAt.has(number) || !BETWEEN_TYPES.test(textAt.get(number)!));
+      const over = stop === -1 ? walked : walked.slice(0, stop);
+      const furthest = over.findLastIndex((number) => ONE_LINE_TYPE.test(textAt.get(number)!));
+      return furthest === -1 ? [] : over.slice(0, furthest + 1);
+    };
+    const above = reach(run.span.from, -1).reverse();
+    const below = reach(run.span.to, 1);
+    const from = above.length > 0 && joinable(above[0]!, run.span.from) ? above[0]! : run.span.from;
+    const to = below.length > 0 && joinable(run.span.to, below.at(-1)!) ? below.at(-1)! : run.span.to;
+    const before = above.filter((number) => number >= from);
+    const after = below.filter((number) => number <= to);
+    const names = [...before.flatMap(oneLinerName), ...run.names, ...after.flatMap(oneLinerName)];
+    const span = { ...run.span, from, to };
+    return {
+      span: names.length > 1 ? { ...span, summary: `types: ${listed(names)}` } : span,
+      parts: [...before.flatMap(oneLiner), ...run.parts, ...after.flatMap(oneLiner)],
+    };
+  });
 }
