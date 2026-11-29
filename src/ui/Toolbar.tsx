@@ -170,10 +170,7 @@ export function Toolbar({
           {home}
         </a>
       )}
-      <span className="toolbar-note">
-        Files in reading order · {folded > 0 && `${folded} low-value block${folded === 1 ? "" : "s"} folded · `}
-        <span className="hint">dotted names can be followed</span>
-      </span>
+      <span className="toolbar-note">{folded > 0 && `${folded} low-value block${folded === 1 ? "" : "s"} folded`}</span>
       <span className="controls">
         <SinceBadge />
         <span className="progress">
