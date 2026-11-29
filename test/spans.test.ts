@@ -354,6 +354,67 @@ describe("findSpans", () => {
     expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES, file.join("\n"))).toMatchObject([{ from: 2, to: 4 }]);
   });
 
+  it("joins the nearer one-line types at an end when a further one is cut off", () => {
+    // Above: A is across a removed line from the run, B is not, so B joins and A stays out.
+    const above: Hunk = {
+      context: "",
+      lines: [
+        ["+", null, 1, "type A = string;"],
+        ["-", 2, null, "const removed = 1;"],
+        ["+", null, 2, "type B = number;"],
+        ["+", null, 3, "interface C {"],
+        ["+", null, 4, "  c: B;"],
+        ["+", null, 5, "}"],
+      ],
+    };
+    expect(findSpans("src/a.ts", above, DEFAULT_SPAN_PREFERENCES)).toMatchObject([
+      { from: 2, to: 5, summary: "types: B, C", preview: { lines: ["type B = number", "interface C { c }"] } },
+    ]);
+    // Below, the same the other way round.
+    const below: Hunk = {
+      context: "",
+      lines: [
+        ["+", null, 1, "interface C {"],
+        ["+", null, 2, "  c: string;"],
+        ["+", null, 3, "}"],
+        ["+", null, 4, "type B = number;"],
+        ["-", 5, null, "const removed = 1;"],
+        ["+", null, 5, "type A = string;"],
+      ],
+    };
+    expect(findSpans("src/a.ts", below, DEFAULT_SPAN_PREFERENCES)).toMatchObject([
+      { from: 1, to: 4, summary: "types: C, B" },
+    ]);
+    // A further one-liner in the file but above the hunk leaves the nearer one, inside it, to join.
+    const file = ["type A = string;", "type B = number;", "interface C {", "  c: B;", "}"];
+    const hunk: Hunk = {
+      context: "",
+      lines: file.slice(1).map((text, index): Hunk["lines"][number] => ["+", null, index + 2, text]),
+    };
+    expect(findSpans("src/a.ts", hunk, DEFAULT_SPAN_PREFERENCES, file.join("\n"))).toMatchObject([
+      { from: 2, to: 5, summary: "types: B, C" },
+    ]);
+  });
+
+  it("reads a one-line type the same way between declarations and at an end, whatever its visibility", () => {
+    expect(
+      findSpans(
+        "a.rs",
+        added(
+          "pub(crate) type A = u8;",
+          "pub struct S {",
+          "    a: A,",
+          "}",
+          "pub type T = u8;",
+          "pub struct U {",
+          "    u: T,",
+          "}",
+        ),
+        DEFAULT_SPAN_PREFERENCES,
+      ),
+    ).toMatchObject([{ from: 1, to: 8, summary: "types: A, S, T, U" }]);
+  });
+
   it("previews a type with nothing to list by its own text, and a Rust struct by its name, not its attribute", () => {
     expect(
       findSpans("src/a.ts", added("export type Status =", '  | "open"', '  | "closed";'), DEFAULT_SPAN_PREFERENCES)[0]

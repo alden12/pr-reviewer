@@ -342,6 +342,43 @@ describe("foldReason", () => {
     ]);
   });
 
+  it("draws a previewed span's summary in each piece when an asked line cuts it, and keeps a whole one's preview", () => {
+    const preview = { lines: ["interface A { a }", "interface B { b }", "type C = string"], summary: "types: A, B, C" };
+    const decision = {
+      id: "d",
+      title: "Which way?",
+      body: "",
+      path: "src/a.ts",
+      match: "line 3",
+      options: [
+        { label: "This", detail: "" },
+        { label: "That", detail: "" },
+      ],
+    };
+    const span = { from: 1, to: 6, kind: "types", summary: "types: A, B, C", preview };
+    const asked = reviewOf([newFile("src/a.ts", 8)], {
+      decisions: [decision],
+      blocks: { "src/a.ts": [{ title: "A", spans: [span] }] },
+    });
+    // Line index 3 holds the decision, so the span folds as [0, 3) and [4, 6), each with the summary, no preview.
+    expect(foldedRuns(asked, "src/a.ts", 0).map((run) => [run.from, run.to, run.summaryShown, run.preview])).toEqual([
+      [0, 3, true, []],
+      [4, 6, true, []],
+    ]);
+    // Asked at its first line, one piece is left, still without the preview, which would list the line shown open.
+    const atEdge = reviewOf([newFile("src/a.ts", 8)], {
+      decisions: [{ ...decision, match: "line 0" }],
+      blocks: { "src/a.ts": [{ title: "A", spans: [span] }] },
+    });
+    expect(foldedRuns(atEdge, "src/a.ts", 0).map((run) => [run.from, run.to, run.summaryShown, run.preview])).toEqual([
+      [1, 6, true, []],
+    ]);
+    const whole = reviewOf([newFile("src/a.ts", 8)], { blocks: { "src/a.ts": [{ title: "A", spans: [span] }] } });
+    expect(foldedRuns(whole, "src/a.ts", 0).map((run) => [run.from, run.to, run.summaryShown, run.preview])).toEqual([
+      [0, 6, false, preview.lines],
+    ]);
+  });
+
   it("shows a few preview lines and leaves the rest to a count, and counts a fold's lines", () => {
     const lines = (count: number) => Array.from({ length: count }, (_, index) => `type T${index} = string`);
     expect(previewShown(lines(4))).toEqual({ shown: lines(4), more: 0 });

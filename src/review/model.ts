@@ -349,17 +349,20 @@ export function foldedRuns(review: Review, path: string, hunkIndex: number): Fol
   const asks = asksIn(review, path, hunkIndex);
   const spans = (review.annotations.blocks[path]?.[hunkIndex]?.spans ?? []).flatMap((span) => {
     const range = spanIndices(hunk, span);
-    return range === null
-      ? []
-      : without(...range, asks).map(([from, to]) => ({
-          from,
-          to,
-          kind: span.kind,
-          summary: span.summary,
-          preview: span.preview?.lines ?? [],
-          // A summary the judge left as code wrote it only restates the preview, so the lines say it alone.
-          summaryShown: span.preview === undefined || span.preview.summary !== span.summary,
-        }));
+    if (range === null) return [];
+    // A preview lists everything in the span, so a span cut around an asked line (even at its edge) draws its summary
+    // instead: the preview would list what another piece holds, and the line shown open beside it.
+    const cut = asks.some((ask) => ask >= range[0] && ask < range[1]);
+    const preview = cut ? undefined : span.preview;
+    return without(...range, asks).map(([from, to]) => ({
+      from,
+      to,
+      kind: span.kind,
+      summary: span.summary,
+      preview: preview?.lines ?? [],
+      // A summary the judge left as code wrote it only restates the preview, so the lines say it alone.
+      summaryShown: preview === undefined || preview.summary !== span.summary,
+    }));
   });
   const inSpan = (index: number) => spans.some((run) => index >= run.from && index < run.to);
   const windowed = asks.length > 0 && blockFold(review, path, hunkIndex) !== null;

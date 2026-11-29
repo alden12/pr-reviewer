@@ -94,12 +94,12 @@ describe("renderReview", () => {
         }),
       );
     const plain = withPreview("2 import lines");
-    expect(plain).toContain('[…imports] (2 lines)\n      import { a } from "./a"');
-    expect(withPreview("what the run needs")).toContain("[…imports] what the run needs (2 lines)");
+    expect(plain).toContain('[…imports · 2 lines]\n      import { a } from "./a"');
+    expect(withPreview("what the run needs")).toContain("[…imports · 2 lines] what the run needs");
   });
 
   it("draws what the app first shows: spans as one line, sections above their part, comments hidden", () => {
-    expect(view).toContain("[…imports] 2 import lines (2 lines)");
+    expect(view).toContain("[…imports · 2 lines] 2 import lines");
     expect(view).toContain("## The entry point");
     expect(view).toContain("   4 + export function run() {");
     expect(view).not.toContain("A note.");
@@ -155,7 +155,7 @@ describe("renderReview", () => {
       },
     });
     expect(renderReview(folded)).toContain(
-      "### plan.yaml\n\n[…plan, generated] Items; Statuses and 1 more (3 blocks, folded)",
+      "### plan.yaml\n\n[…plan, generated · 6 lines] Items; Statuses and 1 more (3 blocks, folded)",
     );
   });
 });

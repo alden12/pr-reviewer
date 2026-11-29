@@ -10,6 +10,7 @@ import {
   foldedRuns,
   foldedWhole,
   foldReason,
+  linesCount,
   previewShown,
   type FoldedRun,
   type Review,
@@ -17,12 +18,15 @@ import {
 
 const SIGN: Record<string, string> = { "+": "+", "-": "-", " ": " " };
 
-/** A folded run as the app draws it: its kind, its summary unless the preview says it, then the preview's lines. */
+/**
+ * A folded run as the app draws it: its kind and size in one tag, its summary unless the preview says it, then the
+ * preview's lines.
+ */
 function foldedRun(run: FoldedRun): string[] {
   const { shown, more } = previewShown(run.preview);
   const summary = run.summaryShown ? ` ${run.summary}` : "";
   return [
-    `  […${run.kind}]${summary} (${run.to - run.from} lines)`,
+    `  […${run.kind} · ${linesCount(run.to - run.from)}]${summary}`,
     ...shown.map((line) => `      ${line}`),
     ...(more > 0 ? [`      and ${more} more`] : []),
   ];
@@ -43,10 +47,11 @@ function renderFile(review: Review, path: string): string[] {
   // Every block folded: one line, as the app draws it.
   if (foldedWhole(review, path)) {
     const summary = foldedFileSummary(review, path);
+    const lines = file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0);
     return [
       heading,
       "",
-      `[…${summary.kinds.join(", ")}] ${summary.shown}${summary.more} (${summary.blocks} blocks, folded)`,
+      `[…${summary.kinds.join(", ")} · ${linesCount(lines)}] ${summary.shown}${summary.more} (${summary.blocks} blocks, folded)`,
     ];
   }
   return [
@@ -58,7 +63,7 @@ function renderFile(review: Review, path: string): string[] {
       if (reason !== null) {
         return [
           ``,
-          `[…${reason}] ${block?.title ?? hunk.context} (${count}, folded)`,
+          `[…${reason} · ${linesCount(hunk.lines.length)}] ${block?.title ?? hunk.context} (${count}, folded)`,
           ...(block?.why ? [`  why: ${block.why}`] : []),
         ];
       }

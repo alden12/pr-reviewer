@@ -52,8 +52,22 @@ interface Found {
   parts: PreviewPart[];
 }
 
-/** A declaration's keyword prefixes that say only where it is visible, which a preview has no room for. */
-const VISIBILITY = /^(export\s+(default\s+)?|pub(\([a-z]+\))?\s+)/;
+/**
+ * A declaration's keyword prefixes that say only where it is visible, which a preview has no room for. One fragment
+ * for every pattern that reads past them (`VISIBILITY`, `ONE_LINE_TYPE`, `BETWEEN_TYPES`), so they agree on what a
+ * declaration looks like.
+ */
+const VISIBLE = String.raw`(?:export\s+(?:default\s+)?|pub(?:\([a-z]+\))?\s+)`;
+const VISIBILITY = new RegExp(`^${VISIBLE}`);
+/** A one-line type (`type Id = string;`), its name captured. Unanchored, so `BETWEEN_TYPES` can embed it. */
+const ONE_LINE_TYPE_BODY = String.raw`\s*${VISIBLE}?type\s+(\w+)[^{]*;\s*`;
+/** A one-line type, and its name. */
+const ONE_LINE_TYPE = new RegExp(`^${ONE_LINE_TYPE_BODY}$`);
+/**
+ * Lines that can sit between two type declarations and still leave them one run: blank, a comment, an attribute
+ * (Rust's `#[derive]`), a one-line type.
+ */
+const BETWEEN_TYPES = new RegExp(String.raw`^\s*(?:$|\/\/|\/\*|\*|#\[)|^${ONE_LINE_TYPE_BODY}$`);
 
 const CLOSER: Record<string, string> = { "{": "}", "(": ")", "[": "]" };
 
@@ -230,14 +244,6 @@ function importSpans(
     .map((run) => ({ from: run.from, to: run.to, kind: "imports", summary: `${run.count} import lines` }));
 }
 
-/**
- * Lines that can sit between two type declarations and still leave them one run: blank, a comment, an attribute
- * (Rust's `#[derive]`), a one-line type.
- */
-const BETWEEN_TYPES = /^\s*($|\/\/|\/\*|\*|#\[|(export\s+|pub(\([a-z]+\))?\s+)?type\s+\w+[^{]*;\s*$)/;
-/** A one-line type, and its name. */
-const ONE_LINE_TYPE = /^\s*(?:export\s+|pub(?:\([a-z]+\))?\s+)?type\s+(\w+)[^{]*;\s*$/;
-
 /** A run of types being built: the span, the names its summary lists, and its preview's parts. */
 interface Run extends Found {
   names: string[];
@@ -282,18 +288,22 @@ function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, 
   }, []);
   return runs.map((run) => {
     if (run.span.kind !== "types") return run;
-    // The one-line types beside the run at each end: the furthest one reached over lines that could sit between types.
+    // The one-line types beside the run at each end: the furthest one reached over lines that could sit between types
+    // and still joinable to the run, so a nearer one joins when one further off is cut off by a removed line.
     const reach = (start: number, step: 1 | -1): number[] => {
       const walked = Array.from({ length: lines.length }, (_, offset) => start + step * (offset + 1));
       const stop = walked.findIndex((number) => !textAt.has(number) || !BETWEEN_TYPES.test(textAt.get(number)!));
       const over = stop === -1 ? walked : walked.slice(0, stop);
-      const furthest = over.findLastIndex((number) => ONE_LINE_TYPE.test(textAt.get(number)!));
+      const furthest = over.findLastIndex(
+        (number) =>
+          ONE_LINE_TYPE.test(textAt.get(number)!) && (step === -1 ? joinable(number, start) : joinable(start, number)),
+      );
       return furthest === -1 ? [] : over.slice(0, furthest + 1);
     };
     const above = reach(run.span.from, -1).reverse();
     const below = reach(run.span.to, 1);
-    const from = above.length > 0 && joinable(above[0]!, run.span.from) ? above[0]! : run.span.from;
-    const to = below.length > 0 && joinable(run.span.to, below.at(-1)!) ? below.at(-1)! : run.span.to;
+    const from = above[0] ?? run.span.from;
+    const to = below.at(-1) ?? run.span.to;
     const before = above.filter((number) => number >= from);
     const after = below.filter((number) => number <= to);
     const names = [...before.flatMap(oneLinerName), ...run.names, ...after.flatMap(oneLinerName)];
