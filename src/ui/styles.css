@@ -350,6 +350,10 @@ html {
 .toolbar .progress {
   font-variant-numeric: tabular-nums;
 }
+/* Beside the progress at the bar's right, rather than floating in the middle between it and the back link. */
+.toolbar .toolbar-note {
+  margin-left: auto;
+}
 .hint {
   font-size: 12.5px;
   color: var(--muted);
@@ -1724,9 +1728,10 @@ tr.comment-row td {
 }
 
 /*
- * Small screens, portrait or landscape (a phone on its side is wide but short): the toolbar drops its note and
- * tightens, hides while scrolling down and comes back on scrolling up (`useHideOnScroll`), and a file's header puts its
- * path on a line of its own, with the counts and the viewed tick wrapping below rather than squeezing the name.
+ * Small screens, portrait or landscape (a phone on its side is wide but short): the toolbar drops its note and the
+ * commits-since badge and tightens, hides while scrolling down and comes back on scrolling up (`useHideOnScroll`), and
+ * a file's header puts its path on a line of its own, with the counts and the viewed tick wrapping below rather than
+ * squeezing the name.
  */
 @media (max-width: 700px), (max-height: 500px) {
   .toolbar {
@@ -1734,7 +1739,9 @@ tr.comment-row td {
     gap: 6px;
     transition: transform 0.2s ease;
   }
-  .toolbar .toolbar-note {
+  .toolbar .toolbar-note,
+  /* The header's banner lists the commits since the review; the bar keeps to the way back and progress. */
+  .toolbar .since-badge {
     display: none;
   }
   .view-switches button {
