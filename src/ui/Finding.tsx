@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { Fix, Severity } from "../review/schema";
 import { shortPath, useReview } from "./context";
 import { highlightLine, languageOf } from "./highlight";
+import { Prose } from "./Prose";
 
 const SEVERITY_LABEL: Record<Severity, string> = {
   nit: "nit",
@@ -67,6 +68,7 @@ export function Finding({
   recommendation,
   fix,
   item,
+  language = null,
   children,
 }: {
   id: string;
@@ -76,6 +78,8 @@ export function Finding({
   fix: Fix | undefined;
   /** A plan item it is about that isn't on Next yet (CHECK-12). */
   item?: string | undefined;
+  /** The language of the file it is about, for code in its title; null where it is about no one file. */
+  language?: string | null;
   children?: ReactNode;
 }) {
   const { state } = useReview();
@@ -84,7 +88,7 @@ export function Finding({
     <div className={`finding ${kind}${applied ? " resolved" : ""}`}>
       <div className="head">
         <SeverityPill kind={kind} />
-        {title}
+        <Prose text={title} language={language} />
       </div>
       {children}
       <div className="rec">

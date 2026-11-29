@@ -155,6 +155,19 @@ code,
 .mono {
   font-family: var(--font-mono);
 }
+/*
+ * Code the review's prose put in backticks, highlighted: a step smaller than the words around it, on a chip that reads
+ * in either theme. It wraps where it must, so a long name in a heading never widens a phone's screen.
+ */
+.prose-code {
+  font-size: 0.9em;
+  color: var(--fg);
+  background: var(--sunk);
+  border-radius: 3px;
+  padding: 0 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .page {
   max-width: 1280px;
   margin: 0 auto;
@@ -745,13 +758,6 @@ tr.note-row td.code {
 .note-body p {
   margin: 0;
 }
-.note-body code {
-  font-size: 12px;
-  color: var(--fg);
-  background: var(--sunk);
-  border-radius: 3px;
-  padding: 0 3px;
-}
 .note-code {
   margin: 0;
   font-family: var(--font-mono);
@@ -794,11 +800,13 @@ tr.block:not(:first-child) td {
   align-items: baseline;
   flex-wrap: wrap;
 }
+/* The function or class git found the block in, highlighted as code but a step back, so the heading still leads. */
 .block-title .ctx {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--faint);
+  color: var(--muted);
   font-weight: 400;
+  opacity: 0.8;
 }
 .block-title .refold {
   font-size: 11.5px;

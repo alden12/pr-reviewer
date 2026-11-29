@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Decision as DecisionAnnotation } from "../review/schema";
 import { useReview } from "./context";
+import { languageOf } from "./highlight";
+import { Prose } from "./Prose";
 
 /**
  * A question only the reader can settle, with the ways it could go. Choosing one copies a prompt for the agent that
@@ -21,7 +23,7 @@ export function Decision({ decision }: { decision: DecisionAnnotation }) {
     <div className="decision-card">
       <div className="head">
         <span className="pill decision">decision</span>
-        {decision.title}
+        <Prose text={decision.title} language={languageOf(review.commentAnchors[decision.id]?.path ?? "")} />
       </div>
       <p>{decision.body}</p>
       <ol className="options">

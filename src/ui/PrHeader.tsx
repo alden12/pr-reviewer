@@ -5,6 +5,8 @@ import { Decision } from "./Decision";
 import { SinceReview } from "./SinceReview";
 import { ViewSwitches } from "./Toolbar";
 import { SeverityPill } from "./Finding";
+import { languageOf } from "./highlight";
+import { Prose } from "./Prose";
 import { commentId } from "./state";
 
 /** A command to run, with a button to copy it. */
@@ -24,6 +26,8 @@ export function PrHeader() {
   const { review, dispatch } = useReview();
   const { pr, verdict, comments, tests, decisions, fixed, planned } = review.annotations;
   const unanchored = decisions.filter((decision) => review.commentAnchors[decision.id] === undefined);
+  // A finding or decision is about the file it is anchored in, so code in its title is in that file's language.
+  const anchorLanguage = (id: string) => languageOf(review.commentAnchors[id]?.path ?? "");
   const counts = comments.reduce<Partial<Record<Severity, number>>>(
     (tally, comment) => ({ ...tally, [comment.kind]: (tally[comment.kind] ?? 0) + 1 }),
     {},
@@ -54,7 +58,7 @@ export function PrHeader() {
       </div>
       <SinceReview />
       <div className="gist-row">
-        <span className="gist">{pr.gist}</span>
+        <Prose text={pr.gist} language={null} className="gist" />
         <span className={`pill verdict ${verdict}`}>{VERDICT_LABEL[verdict]}</span>
         {decisions.length > 0 && (
           <span className="pill decision">
@@ -74,7 +78,7 @@ export function PrHeader() {
           <li key={decision.id}>
             <button onClick={() => jumpToComment(decision.id)}>
               <span className="pill decision">decision</span>
-              <span className="t">{decision.title}</span>
+              <Prose text={decision.title} language={anchorLanguage(decision.id)} className="t" followable={false} />
             </button>
           </li>
         ))}
@@ -82,7 +86,7 @@ export function PrHeader() {
           <li key={comment.id}>
             <button onClick={() => jumpToComment(comment.id)}>
               <SeverityPill kind={comment.kind} />
-              <span className="t">{comment.title}</span>
+              <Prose text={comment.title} language={anchorLanguage(comment.id)} className="t" followable={false} />
             </button>
           </li>
         ))}
@@ -92,7 +96,12 @@ export function PrHeader() {
               onClick={() => dispatch({ type: "reveal", path: "", hunkIndex: null, target: "G-tests", centre: false })}
             >
               <SeverityPill kind="gap" />
-              <span className="t">{tests.gaps.map((gap) => gap.title.replace(/^\.\.\./, "")).join(" · ")}</span>
+              <Prose
+                text={tests.gaps.map((gap) => gap.title.replace(/^\.\.\./, "")).join(" · ")}
+                language={null}
+                className="t"
+                followable={false}
+              />
             </button>
           </li>
         )}

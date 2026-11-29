@@ -4,7 +4,7 @@ import { changedRanges, noteParagraphs, segmentHunk, stripMarker, type Segment }
 import { reReviewCommand, useReview } from "./context";
 import { Decision } from "./Decision";
 import { Finding } from "./Finding";
-import { escapeHtml, highlightLine, languageOf } from "./highlight";
+import { highlightLine, languageOf } from "./highlight";
 import {
   foldedFileSummary,
   foldedRuns,
@@ -16,6 +16,8 @@ import {
 } from "../review/model";
 import type { Hint, Section } from "../review/schema";
 import { keepingPlace } from "./keepPlace";
+import { Prose } from "./Prose";
+import { proseHtml } from "./backticks";
 import { blockKey, commentId, fileId, fileShownCounts, isFolded, lineId } from "./state";
 
 const ROW_CLASS: Record<DiffLine[0], string> = { "+": "add", "-": "del", " ": "ctx" };
@@ -41,9 +43,6 @@ function TranslationRow({ text, into }: { text: string; into: string }) {
     </tr>
   );
 }
-
-/** Prose with `code` spans set as code. */
-const proseHtml = (text: string) => escapeHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
 
 const lineRange = (numbers: (number | null)[]) => {
   const present = numbers.filter((number): number is number => number !== null);
@@ -72,6 +71,7 @@ function NoteRow({
   explains: boolean;
   superseded: boolean;
 }) {
+  const { names } = useReview();
   const lines = segment.lineIndices.map((lineIndex) => hunk.lines[lineIndex]).filter((line) => line !== undefined);
   const texts = lines.map(([, , , text]) => text);
   const firstIndex = segment.lineIndices[0] ?? 0;
@@ -97,7 +97,7 @@ function NoteRow({
     <pre className="note-code">{texts.map((text) => stripMarker(text)).join("\n")}</pre>
   ) : (
     noteParagraphs(texts).map((paragraph, index) => (
-      <p key={index} dangerouslySetInnerHTML={{ __html: proseHtml(paragraph) }} />
+      <p key={index} dangerouslySetInnerHTML={{ __html: proseHtml(paragraph, languageOf(path), names) }} />
     ))
   );
   return (
@@ -163,7 +163,7 @@ function FoldRow({
             […{kind} · {linesCount(lines)}]
           </button>
           <div className="fold-body">
-            {summary && <span className="fold-summary">{summary}</span>}
+            {summary && <Prose text={summary} language={language} className="fold-summary" />}
             {shown.map((line, index) => (
               <code
                 key={index}
@@ -196,13 +196,14 @@ function GapRow({ run, language, onOpen }: { run: FoldedRun; language: string | 
 }
 
 /** Above a run the reader opened: what it was folded to, and a way to fold it back, as a block's own "fold" has. */
-function RefoldRow({ run, onFold }: { run: FoldedRun; onFold: () => void }) {
+function RefoldRow({ run, language, onFold }: { run: FoldedRun; language: string | null; onFold: () => void }) {
   return (
     <FoldRow
       className="refold-run"
       kind={run.kind}
       lines={run.to - run.from}
       summary={run.summary}
+      language={language}
       end="fold"
       title="Fold this back"
       onClick={onFold}
@@ -211,20 +212,26 @@ function RefoldRow({ run, onFold }: { run: FoldedRun; onFold: () => void }) {
 }
 
 /** A storytelling heading inside a block, above the part it is about (FLOW-12). */
-function SectionRow({ section }: { section: Section }) {
+function SectionRow({ section, language }: { section: Section; language: string | null }) {
   const { state } = useReview();
   return (
     <tr className="section">
       <td colSpan={4}>
-        <div className="section-title">{section.title}</div>
-        {state.showWhy && section.why && <div className="section-why">{section.why}</div>}
+        <div className="section-title">
+          <Prose text={section.title} language={language} />
+        </div>
+        {state.showWhy && section.why && (
+          <div className="section-why">
+            <Prose text={section.why} language={language} />
+          </div>
+        )}
       </td>
     </tr>
   );
 }
 
 /** A short hint above a line, at the code's indent, so it reads like a comment the review wrote. */
-function HintRow({ hint, indent }: { hint: Hint; indent: string }) {
+function HintRow({ hint, indent, language }: { hint: Hint; indent: string; language: string | null }) {
   return (
     <tr className="hint">
       <td className="num" />
@@ -232,7 +239,7 @@ function HintRow({ hint, indent }: { hint: Hint; indent: string }) {
       <td className="sign" />
       <td className="code">
         {indent}
-        <span className="hint-text">{hint.text}</span>
+        <Prose text={hint.text} language={language} className="hint-text" />
       </td>
     </tr>
   );
@@ -298,6 +305,7 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
             id={comment.id}
             kind={comment.kind}
             title={comment.title}
+            language={language}
             recommendation={comment.recommendation}
             fix={comment.fix}
             item={comment.item}
@@ -315,7 +323,9 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
     const translated = sign !== "-" && newNumber !== null ? translations?.[String(newNumber)] : undefined;
     const hint = sign !== "-" && newNumber !== null ? hints.get(newNumber) : undefined;
     return [
-      hint ? <HintRow key={`hint-${lineIndex}`} hint={hint} indent={/^\s*/.exec(text)?.[0] ?? ""} /> : null,
+      hint ? (
+        <HintRow key={`hint-${lineIndex}`} hint={hint} indent={/^\s*/.exec(text)?.[0] ?? ""} language={language} />
+      ) : null,
       <tr
         key={`line-${lineIndex}`}
         className={`${ROW_CLASS[sign]}${translated ? " translated" : ""}`}
@@ -351,6 +361,7 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
           <RefoldRow
             key={`refold-${run.from}`}
             run={run}
+            language={language}
             onFold={() => dispatch({ type: "remove", set: "unfolded", key: `${key}:${run.from}` })}
           />
         );
@@ -369,7 +380,7 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
       .filter(([index]) => index >= from && index < to && !drawnSections.has(index))
       .map(([index, section]) => {
         drawnSections.add(index);
-        return <SectionRow key={`section-${index}`} section={section} />;
+        return <SectionRow key={`section-${index}`} section={section} language={language} />;
       });
   // Each folded run is drawn once, as a row where its first hidden segment would have been.
   const drawn = new Set<number>();
@@ -443,11 +454,12 @@ const countChanges = (hunk: Hunk) => {
  * line naming its kind, so the code is still visibly there (FLOW-4).
  */
 function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex: number }) {
-  const { review, state, dispatch } = useReview();
+  const { review, state, dispatch, names } = useReview();
   const block = review.annotations.blocks[path]?.[hunkIndex];
   const key = blockKey(path, hunkIndex);
   const reason = foldReason(review, path, hunkIndex);
   const folded = isFolded(review, state, path, hunkIndex);
+  const language = languageOf(path);
   // The review's own fold hides the block to one line naming its kind, as before (FLOW-4).
   if (block?.fold && folded) {
     return (
@@ -455,6 +467,7 @@ function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIn
         kind={block.fold}
         lines={hunk.lines.length}
         summary={block.title}
+        language={language}
         end={countChanges(hunk)}
         onClick={() => dispatch({ type: "add", set: "unfolded", key })}
       />
@@ -466,8 +479,14 @@ function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIn
       <tr className="block">
         <td colSpan={4}>
           <div className="block-title">
-            <span>{block?.title ?? hunk.context}</span>
-            {hunk.context && <span className="ctx">{hunk.context}</span>}
+            <Prose text={block?.title ?? hunk.context} language={language} />
+            {/* The function or class git found the block in: code already, so drawn as code with no backticks. */}
+            {hunk.context && (
+              <code
+                className="ctx"
+                dangerouslySetInnerHTML={{ __html: highlightLine(hunk.context, language, names) }}
+              />
+            )}
             {canRefold && (
               <button className="refold" onClick={() => dispatch({ type: "remove", set: "unfolded", key })}>
                 fold
@@ -476,7 +495,7 @@ function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIn
           </div>
           {state.showWhy && block?.why && (
             <div className="block-why">
-              <span className="why-label">Why?</span> {block.why}
+              <span className="why-label">Why?</span> <Prose text={block.why} language={language} />
             </div>
           )}
         </td>
@@ -537,6 +556,7 @@ function FoldedFileRow({ path }: { path: string }) {
       kind={kinds.join(", ")}
       lines={lines}
       summary={`${shown}${more}`}
+      language={languageOf(path)}
       end={`${blocks} blocks`}
       onClick={() => dispatch({ type: "add", set: "unfolded", key: rowsKey(path) })}
     />

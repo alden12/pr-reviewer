@@ -5,6 +5,7 @@ import { FileCard, GhostFile } from "./FileCard";
 import { FileTree } from "./FileTree";
 import { FollowPopover } from "./FollowPopover";
 import { PrHeader } from "./PrHeader";
+import { Prose } from "./Prose";
 import { clearPlace, loadPlace, loadViewed, savePlace, saveViewed } from "./viewedStore";
 import { initialState, makeReducer, fileId, readingEvent, type Action, type ReadingEvent } from "./state";
 import { TestsCard } from "./TestsCard";
@@ -185,7 +186,7 @@ export function App({
               <div key={step.id} className="step">
                 <div className="step-divider">
                   <span className="n">Step {index + 1}</span>
-                  <span className="t">{step.title}</span>
+                  <Prose text={step.title} language={null} className="t" />
                 </div>
                 {step.files.map((path) => (
                   <FileCard key={path} path={path} />
