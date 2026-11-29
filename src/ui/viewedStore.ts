@@ -79,3 +79,12 @@ export function savePlace(review: Review, place: Place): void {
     // Storage refused: a reload starts at the top, as it always did.
   }
 }
+
+/** Forget the place, so a reload opens the review at its top: the reader scrolled back up above the first file. */
+export function clearPlace(review: Review): void {
+  try {
+    globalThis.localStorage.removeItem(placeKey(review));
+  } catch {
+    // Storage refused: nothing was kept to forget.
+  }
+}

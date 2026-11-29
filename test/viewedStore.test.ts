@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { DiffFile } from "../src/diff/parseDiff.ts";
 import type { Review } from "../src/review/model.ts";
-import { fingerprint, loadPlace, loadViewed, savePlace, saveViewed } from "../src/ui/viewedStore.ts";
+import { clearPlace, fingerprint, loadPlace, loadViewed, savePlace, saveViewed } from "../src/ui/viewedStore.ts";
 
 /** Just what the store reads: the PR it belongs to and each file's hunks. */
 const reviewOf = (files: Record<string, string[]>, firstLine = 1): Review =>
@@ -25,6 +25,7 @@ const memoryStorage = () => {
   return {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
   };
 };
 const storageOf = (storage: unknown) =>
@@ -76,5 +77,13 @@ describe("the reader's place kept in the browser", () => {
     expect(loadPlace(review)).toEqual({ path: "b.ts", into: 120 });
     // Rebuilt without b.ts: the top, never the file now at its place, which could skip ones the reader hasn't seen.
     expect(loadPlace(reviewOf({ "a.ts": ["one"], "c.ts": ["new"] }))).toBeNull();
+  });
+
+  it("opens at the top once the reader scrolled back above the first file", () => {
+    storageOf(memoryStorage());
+    const review = reviewOf({ "a.ts": ["one"], "b.ts": ["two"] });
+    savePlace(review, { path: "b.ts", into: 120 });
+    clearPlace(review);
+    expect(loadPlace(review)).toBeNull();
   });
 });

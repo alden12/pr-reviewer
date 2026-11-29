@@ -5,7 +5,7 @@ import { FileCard, GhostFile } from "./FileCard";
 import { FileTree } from "./FileTree";
 import { FollowPopover } from "./FollowPopover";
 import { PrHeader } from "./PrHeader";
-import { loadPlace, loadViewed, savePlace, saveViewed } from "./viewedStore";
+import { clearPlace, loadPlace, loadViewed, savePlace, saveViewed } from "./viewedStore";
 import { initialState, makeReducer, fileId, readingEvent, type Action, type ReadingEvent } from "./state";
 import { TestsCard } from "./TestsCard";
 import { Toolbar } from "./Toolbar";
@@ -47,7 +47,8 @@ function useCurrentFile(review: Review): string | null {
     // Where the reader is, kept once scrolling settles, so a reload or a rebuilt review comes back to it.
     const keep = () => {
       const { found, line } = measure();
-      if (found === undefined) return;
+      // Above the first file (the header, at the top): forget the old place, or a reload would jump back down to it.
+      if (found === undefined) return clearPlace(review);
       savePlace(review, { path: found.path, into: Math.round(line - found.element.getBoundingClientRect().top) });
     };
     const place = loadPlace(review);
