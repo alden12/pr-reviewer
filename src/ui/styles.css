@@ -1602,10 +1602,11 @@ tr.comment-row td {
 }
 
 /* Past reviews, and every review here: closed until opened. */
+/* The same space above and below the summary, so it sits midway between its divider and the next one. */
 .past {
-  margin-top: 24px;
+  margin-top: 18px;
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding-top: 18px;
 }
 .past summary {
   cursor: pointer;
