@@ -9,20 +9,13 @@ import { Home } from "./ui/Home";
 import { RunInProgress, type RunState } from "./ui/RunInProgress";
 import { clearReopened } from "./ui/useRun";
 import { newestFirst, summaryOf, type ReviewSummary } from "./inbox/rows";
-import { inPane, paneBack, watchMoreBelow, writeToken } from "./ui/pane";
+import { inViewer, openOtherSitesInNewTab, writeToken } from "./ui/pane";
 import "./ui/styles.css";
 
-/**
- * In attraverso's pane (`?in=pane`, the viewer's iframe on a wide screen): every link opens in the whole window, since
- * a review needs the full width and a PR's page is GitHub's, and the page is marked so its styles fit the pane, its
- * bottom fading while there is more below.
- */
-if (inPane()) {
-  const base = document.createElement("base");
-  base.target = "_top";
-  document.head.append(base);
-  document.documentElement.classList.add("in-pane");
-  watchMoreBelow();
+/** Inside attraverso's viewer (framed): marked for its styles, and other sites' links open in a new tab. */
+if (inViewer()) {
+  document.documentElement.classList.add("in-viewer");
+  openOtherSitesInNewTab();
 }
 
 /**
@@ -160,16 +153,9 @@ async function showReview(name: string, annotations: unknown): Promise<void> {
   document.title = `#${review.annotations.pr.number} ${review.annotations.pr.title}`;
   // Back to the open PRs when served; without a server, to the list of reviews, which only exists with more than one.
   const home = served ? "Pull requests" : library.names.length > 1 ? "Reviews" : undefined;
-  // Opened from attraverso's pane, back to the viewer with the pane open, where the pull requests were.
-  const homeHref = served ? paneBack() : null;
   root.render(
     <StrictMode>
-      <App
-        review={review}
-        {...(record ? { record } : {})}
-        {...(home ? { home } : {})}
-        {...(homeHref ? { homeHref } : {})}
-      />
+      <App review={review} {...(record ? { record } : {})} {...(home ? { home } : {})} />
     </StrictMode>,
   );
 }

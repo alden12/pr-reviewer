@@ -1,25 +1,24 @@
 /**
- * attraverso's pane: the viewer on a wide screen shows the home page in an iframe beside the plan (`?in=pane`), and
- * links out of it open in the whole window (main.tsx). What it takes for a review opened from there to come back to
- * the pane rather than to this app's own home page.
+ * Inside attraverso's viewer: the viewer shows this app's page in its main area, in a frame (VIEW-74.1).
+ * The app is its standalone self there, the PR list and a review linking to each other inside the frame; what differs
+ * is what main.tsx and the styles do with that (other sites' links open in a new tab, no link back to the plan).
  */
-
-/** Whether this page is the one in the pane. */
-export const inPane = (): boolean => new URLSearchParams(window.location.search).get("in") === "pane";
 
 /**
- * A review's link from the home page: from the pane it says so (`from=pane`), since the review opens in the whole
- * window and its URL is all it has to tell a review opened from the pane from one opened any other way.
+ * Whether this page is in attraverso's viewer: framed, which is the only way the viewer shows it. Asked of the window
+ * rather than the URL, since following a link inside the frame (to a review, back to the list) drops the query.
  */
-export const reviewHref = (name: string): string =>
-  `?review=${encodeURIComponent(name)}${inPane() ? "&from=pane" : ""}`;
+export const inViewer = (): boolean => window.self !== window.top;
+
+/** A review's link from the home page. */
+export const reviewHref = (name: string): string => `?review=${encodeURIComponent(name)}`;
 
 const BACK = "reviewer.back";
 
 /**
- * The viewer page this was opened from, as its tab passes it (`?back=`): its project and its write token, which a bare
- * `/` would lose, and from the pane the tab the pane held (`pane=`), so going back reopens it. Kept for the tab's
- * session, since opening a review and coming back drops the query; only a path on this host is taken.
+ * The viewer page this was opened from, as the viewer passes it (`?back=`): its project and its write token, which a
+ * bare `/` would lose. Kept for the tab's session, since opening a review and coming back drops the query; only a path
+ * on this host is taken.
  */
 export function cameFrom(): string | null {
   const read = (): string | null => {
@@ -47,25 +46,15 @@ export const writeToken = (): string | null => {
 };
 
 /**
- * Where a review's back link goes when it was opened from the pane: the viewer with the pane open, which the pane's
- * page kept (`cameFrom`; the iframe shares the window's session storage, being the same origin). Null for a review
- * opened any other way, whose link stays this app's home page.
+ * Inside the viewer's frame, a link to another site (a PR on GitHub) opens in a new tab: GitHub refuses to be framed,
+ * and the viewer is what the reader came from. Links within this app stay in the frame.
  */
-export const paneBack = (): string | null =>
-  new URLSearchParams(window.location.search).get("from") === "pane" ? cameFrom() : null;
-
-/**
- * Whether the page runs on below the bottom of the pane, kept on the root as `data-more` for the fade that says so
- * (styles.css), as the viewer's own panes do: the viewer can't see it, the page scrolling inside its iframe. Watched
- * rather than worked out once, since the answer changes with scrolling, with the PR list arriving and with a resize.
- */
-export function watchMoreBelow(): void {
-  const root = document.documentElement;
-  const update = () => {
-    root.dataset.more = String(root.scrollHeight - window.scrollY - window.innerHeight > 2);
-  };
-  update();
-  window.addEventListener("scroll", update, { passive: true });
-  window.addEventListener("resize", update);
-  new MutationObserver(update).observe(document.body, { childList: true, subtree: true, characterData: true });
+export function openOtherSitesInNewTab(): void {
+  document.addEventListener("click", (event) => {
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (link !== null && new URL(link.href, window.location.href).origin !== window.location.origin) {
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+  });
 }

@@ -132,12 +132,10 @@ export function ViewSwitches() {
  */
 export function Toolbar({
   home,
-  homeHref,
   treeOpen,
   onTree,
 }: {
   home?: string;
-  homeHref?: string;
   /** Whether the file tree is open over the page, on a screen too narrow to show it beside the code. */
   treeOpen: boolean;
   onTree: () => void;
@@ -164,7 +162,7 @@ export function Toolbar({
     <div className="toolbar" ref={bar}>
       {home && (
         // The page with no review named: the open PRs in the dev server, the list of reviews in a build of several.
-        <a className="back" href={homeHref ?? globalThis.location?.pathname ?? "./"}>
+        <a className="back" href={globalThis.location?.pathname ?? "./"}>
           <BackArrow />
           {home}
         </a>
