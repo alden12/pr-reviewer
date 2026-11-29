@@ -1,9 +1,10 @@
 # Proofread: does the review read right, as the reader first sees it?
 
 `view.md` in the review's folder is the review drawn as text exactly as the app first shows it: headings, the code
-that shows, every fold as one line (`[…kind · N lines] summary`), findings as `>>>` lines, code comments hidden. Read it the
-way the reader will, top to bottom, and find where it doesn't do what it should. You are judging the presentation,
-not the code: the review step already did that.
+that shows, every fold as one line (`[…kind · N lines] summary`), a span's preview lines indented under its row (with
+`and N more` past the first few) and its summary there only when the judge reworded it, findings as `>>>` lines, code
+comments hidden. Read it the way the reader will, top to bottom, and find where it doesn't do what it should. You are
+judging the presentation, not the code: the review step already did that.
 
 ## What it should do
 

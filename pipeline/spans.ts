@@ -304,13 +304,11 @@ function runsOfTypes(found: Found[], lines: NewLine[], joinable: (from: number, 
     const below = reach(run.span.to, 1);
     const from = above[0] ?? run.span.from;
     const to = below.at(-1) ?? run.span.to;
-    const before = above.filter((number) => number >= from);
-    const after = below.filter((number) => number <= to);
-    const names = [...before.flatMap(oneLinerName), ...run.names, ...after.flatMap(oneLinerName)];
+    const names = [...above.flatMap(oneLinerName), ...run.names, ...below.flatMap(oneLinerName)];
     const span = { ...run.span, from, to };
     return {
       span: names.length > 1 ? { ...span, summary: `types: ${listed(names)}` } : span,
-      parts: [...before.flatMap(oneLiner), ...run.parts, ...after.flatMap(oneLiner)],
+      parts: [...above.flatMap(oneLiner), ...run.parts, ...below.flatMap(oneLiner)],
     };
   });
 }
