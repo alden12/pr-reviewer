@@ -108,9 +108,9 @@ export function ViewSwitches() {
         <button
           aria-pressed={state.translate}
           onClick={() => dispatch({ type: "flip", flag: "translate" })}
-          title={`Show the key Rust lines in ${into}`}
+          title={`The key lines, translated into ${into}`}
         >
-          Rust in {into}
+          Translations
         </button>
       )}
       <button
