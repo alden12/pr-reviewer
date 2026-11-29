@@ -218,6 +218,7 @@ export const reviewSchema = z.strictObject({
 });
 
 export type Fix = z.infer<typeof fixSchema>;
+export type Fixed = z.infer<typeof fixedSchema>;
 export type Severity = z.infer<typeof severitySchema>;
 export type ReviewComment = z.infer<typeof commentSchema>;
 export type Decision = z.infer<typeof decisionSchema>;

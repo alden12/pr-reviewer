@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { useCopy } from "./useCopy";
-import type { Severity } from "../review/schema";
+import type { Fixed, Severity } from "../review/schema";
 import { anchorLanguage, reReviewCommand, useReview, VERDICT_LABEL } from "./context";
 import { Decision } from "./Decision";
 import { SinceReview } from "./SinceReview";
@@ -18,6 +18,28 @@ function CopyCommand({ label, command }: { label: string; command: string }) {
       <code>{command}</code>
       <button onClick={() => copy(command)}>{copied ? "Copied" : "Copy"}</button>
     </div>
+  );
+}
+
+/**
+ * One thing fixed while reviewing: what the finding said and what was done, each with its code names drawn as code.
+ * A fixed finding is listed rather than anchored (its lines may be gone by the re-fetch), so its prose is about no one
+ * file and takes no language.
+ */
+export function FixedItem({ item }: { item: Fixed }) {
+  return (
+    <li>
+      <b>
+        <Prose text={item.title} language={null} />
+      </b>
+      {item.detail && (
+        <>
+          {" "}
+          <Prose text={item.detail} language={null} className="fixed-detail" />
+        </>
+      )}
+      {item.commit && <span className="mono fixed-detail"> {item.commit.slice(0, 7)}</span>}
+    </li>
   );
 }
 
@@ -131,11 +153,7 @@ export function PrHeader() {
           </summary>
           <ul>
             {fixed.map((item) => (
-              <li key={item.title}>
-                <b>{item.title}</b>
-                {item.detail && <span className="fixed-detail"> {item.detail}</span>}
-                {item.commit && <span className="mono fixed-detail"> {item.commit.slice(0, 7)}</span>}
-              </li>
+              <FixedItem key={item.title} item={item} />
             ))}
           </ul>
         </details>

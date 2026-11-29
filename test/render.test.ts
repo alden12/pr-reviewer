@@ -121,7 +121,7 @@ describe("renderReview", () => {
       ...review,
       annotations: { ...review.annotations, fixed: [{ title: "A nit", detail: "reworded", commit: "abc1234" }] },
     });
-    expect(fixedView).toContain("- fixed: reworded");
+    expect(fixedView).toContain("- fixed: A nit; done: reworded");
     const changedView = renderReview({
       ...review,
       annotations: {

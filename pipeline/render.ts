@@ -132,9 +132,9 @@ export function renderReview(review: Review): string {
     ``,
     `verdict: ${verdict}; ${count(decisions.length, "decision")}, ${count(comments.length, "comment")}, ${fixed.length} fixed, ${planned.length} planned`,
     ...decisions.map((decision) => `- decision: ${decision.title}`),
-    // Folded in the app, a click away, but listed here so the proofread can tell what was done.
-    // By what was done, not the finding's title, which read as a live problem in a list of things already put right.
-    ...fixed.map((item) => `- fixed: ${item.detail ?? item.title}`),
+    // Listed open in the app, so here too, title and detail as the reader sees them. The detail is marked as what was
+    // done, so the title, the finding as it was raised, doesn't read as a live problem in a list of things put right.
+    ...fixed.map((item) => `- fixed: ${item.title}${item.detail ? `; done: ${item.detail}` : ""}`),
     ...planned.map((item) => `- planned: ${item.title} (${item.item})`),
     ...(pr.notReReviewed && pr.notReReviewed.length > 0 ? [`not reviewed again: ${pr.notReReviewed.join(", ")}`] : []),
     ``,

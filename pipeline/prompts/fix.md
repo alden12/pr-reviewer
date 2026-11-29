@@ -53,6 +53,10 @@ one round (`pipeline/loops.ts`); after that the reader decides whether to go aga
 }
 ```
 
+Every code name in what you write (a function, type, variable or other identifier, in a `detail`, `body`, option or
+`why`) goes in backticks, so the app draws it as code: "`loadList` keeps the last page", not "loadList keeps the last
+page". A fixed finding is listed by its title and your `detail`, both drawn that way.
+
 The run fetches the diff again after this, so the review is of the head you pushed. A fixed finding's anchor may be
 gone by then, which is fine: fixed ones are listed, not anchored.
 
