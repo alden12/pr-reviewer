@@ -22,7 +22,7 @@ describe("the reviewer as a viewer extension", () => {
 
   it("is a Reviews tab", () => {
     expect(extension.prefix).toBe("/reviews");
-    expect(extension.label).toBe("Reviews");
+    expect(extension.label).toBe("reviews");
   });
 
   it("answers only under its prefix, and sends the bare prefix to the folder's URL", async () => {

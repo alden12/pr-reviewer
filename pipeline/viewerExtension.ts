@@ -53,5 +53,5 @@ export function viewerExtension({ plans }: ViewerExtensionOptions) {
     return request.method === "GET" || request.method === "HEAD" ? page() : new Response(null, { status: 405 });
   };
 
-  return { prefix: PREFIX, label: "Reviews", handle };
+  return { prefix: PREFIX, label: "reviews", handle };
 }
