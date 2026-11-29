@@ -73,6 +73,11 @@ export const spanSchema = z.strictObject({
   /** What kind of thing it is: `imports`, `types`, `object`, `repeat`, or the review's own word. */
   kind: z.string(),
   summary: z.string(),
+  /**
+   * `old`: `from` and `to` are old line numbers, folding a run of removed lines on its own, such as a deleted body
+   * sitting between two new lines (#169), which a range of new lines can't reach without hiding the new ones around it.
+   */
+  side: z.literal("old").optional(),
 });
 
 /**

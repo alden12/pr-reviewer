@@ -35,6 +35,9 @@ Never say a count twice ("2 more lines (2 lines)").
   A type isn't the change just by being new or in a new file: one that only restates a shape the PR shows elsewhere
   (a response the server's code builds, a row the test spells out) still folds. Being "the module's interface" isn't a
   reason on its own: keeping a type shown needs something this PR changes in it.
+- **Removed code on its own**: a span's `from` and `to` are new line numbers, so a range of them takes the removed
+  lines between too, and hides new lines either side. To fold only a run of removed lines (a deleted body between two
+  new lines), give the span `"side": "old"` and the removed lines' old numbers.
 - A span never covers a line with a finding or decision on it; the app splits around those anyway.
 
 Set `source` on every entry you change to `judge: <why>`.

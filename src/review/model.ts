@@ -130,6 +130,12 @@ export function checkReview(annotations: ReviewAnnotations, files: Record<string
   // Sections and spans name new lines of their own block; one that names none would draw nothing, or in the wrong place.
   const strayLines = Object.entries(annotations.blocks).flatMap(([path, blocks]) =>
     blocks.flatMap((block, hunkIndex) => {
+      // A span of removed lines (`side: old`) names old line numbers of removed lines instead.
+      const removedNumbers = new Set(
+        (files[path]?.hunks[hunkIndex]?.lines ?? []).flatMap(([sign, oldNumber]) =>
+          sign === "-" && oldNumber !== null ? [oldNumber] : [],
+        ),
+      );
       const numbers = new Set(
         (files[path]?.hunks[hunkIndex]?.lines ?? []).flatMap(([sign, , newNumber]) =>
           sign !== "-" && newNumber !== null ? [newNumber] : [],
@@ -149,14 +155,22 @@ export function checkReview(annotations: ReviewAnnotations, files: Record<string
           .filter((section) => !numbers.has(section.line))
           .map((section) => `${where} has a section at line ${section.line}, which is not in it`),
         ...(block.spans ?? [])
-          .filter((span) => span.from > span.to || !numbers.has(span.from) || !numbers.has(span.to))
-          .map((span) => `${where} has a span ${span.from}-${span.to} whose ends are not in it`),
+          .filter((span) => {
+            const ends = span.side === "old" ? removedNumbers : numbers;
+            return span.from > span.to || !ends.has(span.from) || !ends.has(span.to);
+          })
+          .map(
+            (span) =>
+              `${where} has a span ${span.side === "old" ? "of removed lines " : ""}${span.from}-${span.to} whose ends are not in it`,
+          ),
         ...(block.hints ?? [])
           .filter((hint) => !numbers.has(hint.line))
           .map((hint) => `${where} has a hint at line ${hint.line}, which is not in it`),
         // A hint is drawn with its line, so one on a folded span's lines (its first included) would never be seen.
         ...(block.hints ?? [])
-          .filter((hint) => (block.spans ?? []).some((span) => hint.line >= span.from && hint.line <= span.to))
+          .filter((hint) =>
+            (block.spans ?? []).some((span) => span.side !== "old" && hint.line >= span.from && hint.line <= span.to),
+          )
           .map((hint) => `${where} has a hint at line ${hint.line}, inside a folded span`),
         ...(block.hints ?? [])
           .filter((hint) => commentNumbers.has(hint.line))
@@ -237,6 +251,13 @@ export interface FoldedRun {
  * (a whole function above a new import), and folding it under the span's summary would hide the deletion.
  */
 function spanIndices(hunk: Hunk, span: Span): [number, number] | null {
+  if (span.side === "old") {
+    // Removed lines by their old numbers, and nothing else: the lines either side stay as they are.
+    const removed = hunk.lines.flatMap(([sign, oldNumber], index) =>
+      sign === "-" && oldNumber !== null && oldNumber >= span.from && oldNumber <= span.to ? [index] : [],
+    );
+    return removed.length === 0 ? null : [removed[0]!, removed.at(-1)! + 1];
+  }
   const inside = hunk.lines.flatMap(([, , newNumber], index) =>
     newNumber !== null && newNumber >= span.from && newNumber <= span.to ? [index] : [],
   );
@@ -262,13 +283,10 @@ const without = (from: number, to: number, holes: number[]): [number, number][] 
   }).runs;
 
 /**
- * The runs of lines folded inside a block that shows (FLOW-4). The review's spans (imports, types, long object
- * literals, near-duplicates, each with its summary), and, in a block that would have folded but holds a finding or a
- * decision, everything more than a few lines from it: the question shows with its context, not the whole file
- * around it. Never a line that holds something, and never a single line, which saves nothing.
+ * Blocks a file must have, every one folded by the review, for it to be drawn as one row (#156's plan file drew 29).
+ * Two, not three (Alden, 2026-11-28): the row names the first two blocks' titles, so two fold to one with nothing lost.
  */
-/** Blocks a file must have, every one folded by the review, for it to be drawn as one row (#156's plan file drew 29). */
-export const FOLDED_FILE_BLOCKS = 3;
+export const FOLDED_FILE_BLOCKS = 2;
 
 /** Whether every block of the file is folded by the review's own fold, and there are enough of them to draw as one. */
 export const foldedWhole = (review: Review, path: string): boolean => {
@@ -300,6 +318,12 @@ export const foldedFileSummary = (
   };
 };
 
+/**
+ * The runs of lines folded inside a block that shows (FLOW-4). The review's spans (imports, types, long object
+ * literals, near-duplicates, each with its summary), and, in a block that would have folded but holds a finding or a
+ * decision, everything more than a few lines from it: the question shows with its context, not the whole file
+ * around it. Never a line that holds something, and never a single line, which saves nothing.
+ */
 export function foldedRuns(review: Review, path: string, hunkIndex: number): FoldedRun[] {
   const hunk = review.files[path]?.hunks[hunkIndex];
   if (hunk === undefined) return [];

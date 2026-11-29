@@ -324,7 +324,7 @@ export function Home({ reviews, names }: { reviews: ReviewSummary[]; names: stri
   // How many lists have come, so a row's live run starts again from each (`useRun`'s `since`).
   const [listed, setListed] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
-  const [filters, setFilters] = useState<Filters>({ everything: false, author: null, repo: null, bots: false });
+  const [filters, setFilters] = useState<Filters>({ everything: false, author: null, bots: false });
   const [loads, setLoads] = useState(0);
   // Refresh keeps the list on screen while GitHub is asked again, so this is what says it is being redrawn.
   const [refreshing, setRefreshing] = useState(false);
@@ -401,7 +401,7 @@ export function Home({ reviews, names }: { reviews: ReviewSummary[]; names: stri
   const shown = filterRows(rows, filters);
   // Offered from the rows the Show choice leaves, so no chip narrows to nothing.
   const offered = filters.everything ? rows : rows.filter(involvesMe);
-  const options = inbox ? filterOptions(offered, inbox.me, filters.bots) : { authors: [], repos: [], bots: 0 };
+  const options = inbox ? filterOptions(offered, inbox.me) : { authors: [], bots: 0 };
   const needsYou = rows.filter((row) => row.needsYou).length;
   // Inside attraverso's viewer the host says where its plan is (`api/host`); served on its own, there is none.
   const [plan, setPlan] = useState<string | null>(null);

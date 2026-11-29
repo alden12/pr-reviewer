@@ -22,7 +22,9 @@ import {
   commitsSinceReview,
   filesChangedBy,
   isPlanFile,
+  MAX_MOVES,
   MAX_REREVIEWS,
+  movesSince,
   notLookedAt,
   needsReReview,
   reReviewPlan,
@@ -34,14 +36,7 @@ import { rulesIn } from "../pipeline/plan.ts";
 import { classify, DEFAULT_RULES, globToRegExp } from "../pipeline/rules.ts";
 import { following, loadState, proofreadSendBacks, saveState, type ReviewState } from "../pipeline/state.ts";
 import { assemble } from "../pipeline/steps/assemble.ts";
-import {
-  checkWorkspace,
-  headedFolds,
-  hiddenAnchors,
-  LONG_BLOCK,
-  unsignposted,
-  type SinceReview,
-} from "../pipeline/steps/check.ts";
+import { checkWorkspace, hiddenAnchors, LONG_BLOCK, unsignposted, type SinceReview } from "../pipeline/steps/check.ts";
 import { loadReview } from "../src/review/model.ts";
 import { foldByRules } from "../pipeline/steps/fold.ts";
 import { baseOf, isMine } from "../pipeline/steps/fetch.ts";
@@ -386,100 +381,6 @@ describe("check", () => {
     expect(checkWorkspace(setUp(), pr.headCommit)).toEqual([]);
   });
 
-  it("sends a section naming what a fold under it hides back to the judge, to show it", () => {
-    const work = setUp();
-    const code = [
-      "import { load } from './load';",
-      "export interface Syntax extends Types {",
-      "  covers(path: string): boolean;",
-    ];
-    work.write("diff", [
-      {
-        path: "src/a.ts",
-        added: 3,
-        removed: 0,
-        hunks: [{ context: "", lines: code.map((text, index) => ["+", null, index + 1, text]) }],
-      },
-    ]);
-    const folding = (summary: string) => {
-      const span = { from: 2, to: 3, kind: "types", summary };
-      work.write("folds", { "src/a.ts": [{ fold: null, source: "default", spans: [span] }] });
-    };
-    const heading = (title: string) => ({
-      ...narrative,
-      blocks: { "src/a.ts": [{ title: "The syntax", sections: [{ line: 2, title }] }] },
-    });
-    folding("Syntax: covers, parse");
-    work.write("narrative", heading("What a step gets from loading: covers(path) and Syntax"));
-    expect(headedFolds(work).map((problem) => problem.back)).toEqual(["judge"]);
-    work.write("narrative", heading("What a step gets from loading a grammar"));
-    expect(headedFolds(work)).toEqual([]);
-    work.write("narrative", heading("The Syntax every step is handed"));
-    expect(headedFolds(work)).toHaveLength(1);
-    // A name in the summary that isn't on the folded lines (parse) doesn't count, nor one on an unfolded line (load).
-    work.write("narrative", heading("How parse and load fit"));
-    expect(headedFolds(work)).toEqual([]);
-    // Prose summaries: their ordinary words are not names, so an unrelated heading using them is fine.
-    folding("the imports for following names");
-    work.write("narrative", heading("Where the review goes next, for the names"));
-    expect(headedFolds(work)).toEqual([]);
-    folding("The contract between review and fix");
-    work.write("narrative", heading("The contract the fix step keeps"));
-    expect(headedFolds(work)).toEqual([]);
-    // A frame word with a capital is still a frame word, not the span's name.
-    folding("Types for the Syntax");
-    work.write("narrative", heading("Types the review reads"));
-    expect(headedFolds(work)).toEqual([]);
-  });
-
-  it("takes a fold's names from its code, not the words of a comment or a string on the folded lines", () => {
-    const work = setUp();
-    const fold = (code: string[], summary: string, title: string) => {
-      work.write("diff", [
-        {
-          path: "src/a.ts",
-          added: code.length,
-          removed: 0,
-          hunks: [{ context: "", lines: code.map((text, index) => ["+", null, index + 1, text]) }],
-        },
-      ]);
-      const span = { from: 1, to: code.length, kind: "constants", summary };
-      work.write("folds", { "src/a.ts": [{ fold: null, source: "default", spans: [span] }] });
-      work.write("narrative", {
-        ...narrative,
-        blocks: { "src/a.ts": [{ title: "The toolbar", sections: [{ line: 1, title }] }] },
-      });
-      return headedFolds(work);
-    };
-    const constants = ["const SCROLL = 12;", "const MORE = 8;"];
-    // A JSDoc above the constants, one line and several.
-    expect(
-      fold(
-        ["/** Where the reader is, for the tree. */", ...constants],
-        "the constants for the reader",
-        "How the toolbar hides",
-      ),
-    ).toEqual([]);
-    expect(
-      fold(
-        ["/**", " * Where the reader is,", " * for the tree.", " */", ...constants],
-        "the reader",
-        "Where the reader goes",
-      ),
-    ).toEqual([]);
-    // A trailing comment and a string literal, including a `//` inside the string.
-    expect(
-      fold(["const SCROLL = 12; // the reader's line", ...constants], "the reader", "Where the reader goes"),
-    ).toEqual([]);
-    expect(
-      fold(['const LABEL = "the reader // goes";', ...constants], "the reader goes", "Where the reader goes"),
-    ).toEqual([]);
-    // The code's own names still count, beside a comment.
-    expect(fold(["/** Where the reader is. */", ...constants], "SCROLL and MORE", "How SCROLL is picked")).toHaveLength(
-      1,
-    );
-  });
-
   it("drops the last pass's review.json once refetch has moved the diff on, and keeps it when it hasn't", () => {
     const work = setUp();
     dropStaleReview(work);
@@ -517,9 +418,8 @@ describe("check", () => {
     const commit = (fix: boolean, blocking: boolean) => ({ sha: "c".repeat(40), fix, blocking });
     const backs = (commits: ReturnType<typeof commit>[], rounds: number) =>
       checkWorkspace(work, null, { commits, rounds }).map((problem) => [problem.back, problem.reason]);
-    // A fix for a blocking finding is a round; a fix for a nit isn't reviewed, and new work pushed meanwhile is listed,
-    // never sent back: a run reviews the PR as it was.
-    expect(backs([commit(false, false)], 0)).toEqual([]);
+    // New work is the PR moving on, and a fix for a blocking finding a round; a fix for a nit isn't reviewed.
+    expect(backs([commit(false, false)], 0)).toEqual([["review", "moved"]]);
     expect(backs([commit(true, true)], 0)).toEqual([["review", "unreviewed"]]);
     expect(backs([commit(true, false)], 0)).toEqual([]);
     // Past the cap, a blocking fix goes back no more: it is listed in the review instead.
@@ -527,7 +427,26 @@ describe("check", () => {
     expect(backs([], 0)).toEqual([]);
   });
 
-  it("refetch sends a blocking fix's round and unread files back to review before judge, and lists new work", () => {
+  it("sends new work back to review as the PR moving on, whatever the round cap, until it has moved too often", () => {
+    const work = setUp();
+    const commits = [
+      { sha: "c".repeat(40), fix: true, blocking: false },
+      { sha: "d".repeat(40), fix: false, blocking: false },
+    ];
+    const backs = (rounds: number, moves: number) =>
+      checkWorkspace(work, null, { commits, rounds, moves }).map((problem) => [problem.back, problem.reason]);
+    // The run had used its one round on the fix step's commit, then someone pushed: still reviewed, as a fresh round.
+    expect(backs(MAX_REREVIEWS, 0)).toEqual([["review", "moved"]]);
+    expect(checkWorkspace(work, null, { commits, rounds: 1, moves: 0 })[0]!.problem).toBe(
+      "1 commit since the review the fix step didn't make (newest ddddddd): the PR moved on, so review it again",
+    );
+    // A fix step that never names its commits can't go round for ever: past the moves, it takes the re-review round
+    // if that is still unused, and is listed once it is.
+    expect(backs(0, MAX_MOVES)).toEqual([["review", "unreviewed"]]);
+    expect(backs(MAX_REREVIEWS, MAX_MOVES)).toEqual([]);
+  });
+
+  it("refetch sends new work and unread files back to review before judge, and moves on when there are none", () => {
     const work = setUp();
     const context = (since: SinceReview) => ({
       work,
@@ -542,11 +461,9 @@ describe("check", () => {
       return typeof result === "string" ? result : result.map((problem) => [problem.back, problem.reason]);
     };
     expect(backs({ commits: [], rounds: 0 })).toBe("fetched");
-    expect(backs({ commits: [{ sha: "d".repeat(40), fix: true, blocking: true }], rounds: 0 })).toEqual([
-      ["review", "unreviewed"],
+    expect(backs({ commits: [{ sha: "d".repeat(40), fix: false, blocking: false }], rounds: 1, moves: 0 })).toEqual([
+      ["review", "moved"],
     ]);
-    // New work in files already read goes on to fold, to be listed in the review.
-    expect(backs({ commits: [{ sha: "d".repeat(40), fix: false, blocking: false }], rounds: 0 })).toBe("fetched");
     work.write("findings", { files: {}, findings: [] });
     expect(backs({ commits: [], rounds: 0 })).toEqual(work.read("diff").map(() => ["review", undefined]));
   });
@@ -754,6 +671,13 @@ describe("loop guards", () => {
     expect(reReviewRounds(stateWith([...history, { ...asked, step: "judge" }]))).toBe(2);
   });
 
+  it("count the PR moving on under the run since a person last stepped in", () => {
+    const moved = (head: string) => at("refetch", { to: "review", head, proofread: false, reason: "moved" });
+    expect(movesSince(stateWith([moved("a"), at("start"), moved("b"), moved("c")]))).toBe(2);
+    const asked = { step: "narrate", at: "", note: "back by hand", reset: true as const };
+    expect(movesSince(stateWith([moved("a"), moved("b"), asked]))).toBe(0);
+  });
+
   it("stop the run for a person when one step is sent back to too often at one head", async () => {
     const work = workspace(mkdtempSync(join(tmpdir(), "stop-")));
     work.write("pr", { ...pr, headCommit: "h".repeat(40) });
@@ -781,7 +705,7 @@ describe("loop guards", () => {
   it("decide once what to do with commits since the review: send back, or list", () => {
     const commit = (fix: boolean, blocking: boolean) => ({ sha: "abcdef0123", fix, blocking });
     expect(reReviewPlan([], 0)).toEqual({ review: false, listed: [] });
-    expect(reReviewPlan([commit(false, false)], 0)).toEqual({ review: false, listed: ["abcdef0"] });
+    expect(reReviewPlan([commit(false, false)], 0)).toEqual({ review: true, listed: [] });
     expect(reReviewPlan([commit(false, false)], 3)).toEqual({ review: false, listed: ["abcdef0"] });
     // A nit's fix is never listed, alone or beside new work past the cap: it is shown with what it fixed.
     expect(reReviewPlan([commit(true, false)], 0)).toEqual({ review: false, listed: [] });

@@ -93,8 +93,14 @@ export function keepJudged(fresh: Artefact<"folds">, earlier: Artefact<"folds">)
         if (judged.spans?.length && (judged.at === undefined || entry.at === undefined)) return entry;
         // The same hunk, perhaps moved: its spans move with it.
         const shift = (entry.at ?? 0) - (judged.at ?? entry.at ?? 0);
-        const spans = judged.spans?.map((span) => ({ ...span, from: span.from + shift, to: span.to + shift }));
-        return { ...judged, at: entry.at, class: entry.class, ...(spans ? { spans } : {}) };
+        // By new numbers, which is what `at` counts. A span of removed lines (`side: old`) counts old ones, which move
+        // when lines are added above the hunk in the base (a merge from master) without changing the hunk's identity, and
+        // nothing here knows by how much: it is dropped, so the judge decides it again.
+        const spans = judged.spans
+          ?.filter((span) => span.side !== "old")
+          .map((span) => ({ ...span, from: span.from + shift, to: span.to + shift }));
+        const { spans: _earlierSpans, ...call } = judged;
+        return { ...call, at: entry.at, class: entry.class, ...(spans?.length ? { spans } : {}) };
       }),
     ]),
   );

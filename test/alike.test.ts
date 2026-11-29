@@ -67,4 +67,33 @@ describe("copiesAcross", () => {
       },
     ]);
   });
+
+  it("leaves a repeat inside one hunk to alikeRuns, and points a later hunk's copy at the first", () => {
+    const body = ["fun termMatches(term: String) =", "  names.any { it.contains(term) }"];
+    const none = () => false;
+    const oneHunk = added(...body, "", ...body);
+    expect(copiesAcross([{ path: "a/Search.kt", hunk: oneHunk, hidden: none }])).toEqual([]);
+    expect(
+      copiesAcross([
+        { path: "a/Search.kt", hunk: oneHunk, hidden: none },
+        { path: "a/Search.kt", hunk: added(...body), hidden: none },
+      ]),
+    ).toEqual([
+      {
+        path: "a/Search.kt",
+        from: 1,
+        to: 2,
+        first: "fun termMatches(term: String) =",
+        of: { path: "a/Search.kt", from: 1 },
+      },
+    ]);
+  });
+
+  it("finds nothing in an empty PR, or one with no repeats", () => {
+    const none = () => false;
+    expect(copiesAcross([])).toEqual([]);
+    expect(copiesAcross([{ path: "a.ts", hunk: added("const a = f(1);", "const b = g(2);"), hidden: none }])).toEqual(
+      [],
+    );
+  });
 });

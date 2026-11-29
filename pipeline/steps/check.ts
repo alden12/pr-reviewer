@@ -11,10 +11,9 @@
  */
 import { readFileSync } from "node:fs";
 import { checkReview, foldedRuns, foldReason, loadReview, type Review } from "../../src/review/model.ts";
-import { commentMarks, commentsAreProse } from "../../src/review/comments.ts";
-import type { Hunk } from "../../src/diff/parseDiff.ts";
+import { commentMarks } from "../../src/review/comments.ts";
 import { hashOf, type Artefact, type Workspace } from "../artefacts.ts";
-import { MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
+import { MAX_MOVES, MAX_REREVIEWS, reReviewPlan, type CommitSinceReview } from "../loops.ts";
 import type { StepId } from "../pipeline.ts";
 
 export interface Problem {
@@ -31,14 +30,28 @@ export interface Problem {
 export interface SinceReview {
   commits: CommitSinceReview[];
   rounds: number;
+  /** Times the PR has moved on under the run since a person stepped in (`movesSince`). */
+  moves?: number;
 }
 
 /**
- * The commits since the review, as problems: back to review when a fix for a blocking finding needs its round, and
- * the rounds aren't used up. New work pushed while the run went is never sent back, only listed (`reReviewPlan`). Run
- * at refetch, so judge, narrate and proofread never work on a fix the review hasn't seen, and again at the check.
+ * The commits since the review, as problems: back to review as the PR moving on when one is new work the fix step
+ * didn't make (a fresh round, so the round cap doesn't hide it), or as a round of re-review when a fix needs one.
+ * Run at refetch, so judge, narrate and proofread never work on code the review hasn't seen, and again at the check.
  */
 export function sinceProblems(since: SinceReview): Problem[] {
+  const fresh = since.commits.filter((commit) => !commit.fix);
+  if (fresh.length > 0 && (since.moves ?? 0) < MAX_MOVES) {
+    const newest = fresh.at(-1)!.sha.slice(0, 7);
+    const count = `${fresh.length} commit${fresh.length === 1 ? "" : "s"}`;
+    return [
+      {
+        problem: `${count} since the review the fix step didn't make (newest ${newest}): the PR moved on, so review it again`,
+        back: "review",
+        reason: "moved",
+      },
+    ];
+  }
   return reReviewPlan(since.commits, since.rounds).review
     ? [
         {
@@ -116,79 +129,6 @@ export function unsignposted(review: Review): Problem[] {
   );
 }
 
-/** Words in a span's summary that are only its frame, not a name in the code. Compared lower-cased. */
-const FRAME_WORDS = new Set(["types", "import", "imports", "lines", "line", "more", "and", "const", "let", "export"]);
-
-const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
-
-/**
- * A code line without its string literals and comments, whose words are prose rather than names: a JSDoc's "the" or
- * a message's "for" would otherwise match any heading using them. A string or block comment still open at the end of
- * the line takes the rest of it. Earlier alternatives win at each position, so a `//` inside a string stays a string.
- */
-const STRINGS_AND_COMMENTS = /(["'`])(?:\\.|(?!\1).)*(?:\1|$)|\/\*.*?(?:\*\/|$)|\/\/.*$/g;
-
-/**
- * The identifiers on the lines a span folds, on its own side of the diff: code only, so comment lines (the parser's
- * marks, or the prefix guess) are skipped, and in a code file a line's strings and trailing comment are dropped.
- */
-const namesFolded = (
-  path: string,
-  hunk: Hunk | undefined,
-  span: { from: number; to: number; side?: "old" },
-): Set<string> => {
-  if (hunk === undefined) return new Set();
-  const numberAt = span.side === "old" ? 1 : 2;
-  const isComment = commentMarks(hunk, path);
-  const code = (text: string) => (commentsAreProse(path) ? text.replace(STRINGS_AND_COMMENTS, " ") : text);
-  return new Set(
-    hunk.lines
-      .filter((line, index) => {
-        const number = line[numberAt];
-        return typeof number === "number" && number >= span.from && number <= span.to && !isComment(index);
-      })
-      .flatMap((line) => [...code(line[3]).matchAll(IDENTIFIER)].map(([word]) => word)),
-  );
-};
-
-/**
- * Sections that name what a fold below them hides (the declaration, or two or more of its keys): a heading about a type
- * means the type should show (Reading preferences), so the span goes back to the judge to unfold. The judge folds
- * before narrate writes headings, so only a step after both can see it.
- *
- * A name is a word of the span's summary that is also an identifier on the lines it folds: summaries are prose ("the
- * imports for following names"), and taking their every word as a name sent back any section whose heading said "the".
- */
-export function headedFolds(work: Workspace): Problem[] {
-  if (!work.has("narrative")) return [];
-  const folds = work.read("folds");
-  const { blocks } = work.read("narrative");
-  const hunksOf = new Map(work.read("diff").map((file) => [file.path, file.hunks]));
-  return Object.entries(blocks).flatMap(([path, headings]) =>
-    headings.flatMap((heading, hunkIndex) =>
-      (folds[path]?.[hunkIndex]?.spans ?? []).flatMap((span) => {
-        const inCode = namesFolded(path, hunksOf.get(path)?.[hunkIndex], span);
-        const names = [...span.summary.matchAll(IDENTIFIER)]
-          .map(([word]) => word)
-          .filter((word) => word.length > 2 && !FRAME_WORDS.has(word.toLowerCase()) && inCode.has(word));
-        const [name, ...keys] = names;
-        const said = (text: string, word: string) =>
-          new RegExp(`(^|[^\\w$])${word.replace(/\$/g, "\\$")}([^\\w$]|$)`).test(text);
-        return (heading.sections ?? [])
-          .filter((section) => section.line >= span.from && section.line <= span.to)
-          .filter((section) => {
-            const text = `${section.title} ${section.why ?? ""}`;
-            return (name !== undefined && said(text, name)) || keys.filter((key) => said(text, key)).length >= 2;
-          })
-          .map((section) => ({
-            problem: `${path} line ${section.line}: the section "${section.title}" is about what the span ${span.from}-${span.to} folds (${span.summary}); show it`,
-            back: "judge" as const,
-          }));
-      }),
-    ),
-  );
-}
-
 /** A finding or decision anchored in a file listed as not for review, which draws no diff, so it can't be seen. */
 export const hiddenAnchors = (review: Artefact<"review">): Problem[] => {
   const unread = new Set(review.notForReview.map((entry) => entry.path));
@@ -232,7 +172,6 @@ export function checkWorkspace(
     .map((entry) => ({ problem: `${entry.path} is both in the review and not for review`, back: "narrate" as const }));
   const unreviewedCommits = sinceProblems(since);
   const anchoredUnread = hiddenAnchors(review);
-  const headed = headedFolds(work);
   const pin = [
     ...(liveHead === null || liveHead === pr.headCommit
       ? []
@@ -276,7 +215,6 @@ export function checkWorkspace(
     ...fit,
     ...unplacedButNoted,
     ...anchoredUnread,
-    ...headed,
     ...signposts,
     ...proofread,
   ];

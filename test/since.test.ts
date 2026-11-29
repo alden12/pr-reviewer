@@ -104,6 +104,18 @@ describe("keepJudged", () => {
       { "a.ts": [{ fold: null, source: "judge: repeats", hunk: "same", at: 10, spans: [span] }] },
     );
     expect(moved["a.ts"]?.[0]?.spans).toEqual([{ ...span, from: 15, to: 18 }]);
+    // A span of removed lines is dropped, since the hunk's old lines may have moved by an amount `at` doesn't say.
+    const removedSpan = { ...span, side: "old" as const };
+    const dropped = keepJudged(
+      { "a.ts": [{ fold: null, source: "default (code)", hunk: "same", at: 13 }] },
+      { "a.ts": [{ fold: null, source: "judge: repeats", hunk: "same", at: 10, spans: [span, removedSpan] }] },
+    );
+    expect(dropped["a.ts"]?.[0]?.spans).toEqual([{ ...span, from: 15, to: 18 }]);
+    const none = keepJudged(
+      { "a.ts": [{ fold: null, source: "default (code)", hunk: "same", at: 13 }] },
+      { "a.ts": [{ fold: "moved in", source: "judge: repeats", hunk: "same", at: 10, spans: [removedSpan] }] },
+    );
+    expect(none["a.ts"]?.[0]).toEqual({ fold: "moved in", source: "judge: repeats", hunk: "same", at: 13 });
     const lines = (start: number) => ({ context: "", lines: [["+", null, start, "x"] as ["+", null, number, string]] });
     const hashAt = (start: number) =>
       foldByRules([{ path: "a.ts", added: 1, removed: 0, hunks: [lines(start)] }], [])["a.ts"]?.[0]?.hunk;

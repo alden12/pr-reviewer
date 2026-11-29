@@ -10,8 +10,11 @@ import { initialState, makeReducer, fileId, readingEvent, type Action, type Read
 import { TestsCard } from "./TestsCard";
 import { Toolbar } from "./Toolbar";
 
-/** The page's scroll padding when the stylesheet gives none. */
-const SCROLL_PADDING_FALLBACK = 92;
+/**
+ * The page's scroll padding when the stylesheet gives none: `html`'s `scroll-padding-top` in styles.css, the fallback
+ * toolbar height (52px) plus 44px. Change both.
+ */
+const SCROLL_PADDING_FALLBACK = 96;
 /** Where a jump lands a file below the scroll padding: `.file` and `.group-card`'s scroll margin in styles.css. */
 const FILE_SCROLL_MARGIN = 16;
 /** A little more, for rounding. */

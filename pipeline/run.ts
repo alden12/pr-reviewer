@@ -17,7 +17,7 @@ import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { ARTEFACTS, workspace } from "./artefacts.ts";
 import { pipeline, STEP_IDS, type StepId } from "./pipeline.ts";
-import { commitsSinceReview, reReviewRounds, startingFrom } from "./loops.ts";
+import { commitsSinceReview, movesSince, reReviewRounds, startingFrom } from "./loops.ts";
 import { advance, check, finish, type AgentDriver, type Runner } from "./runner.ts";
 import { BIN, PACKAGE, PROMPTS, RUNS_BUILT, SKILL, reviewsOf } from "./paths.ts";
 import { planIn } from "./plan.ts";
@@ -109,6 +109,7 @@ const runnerFor = (name: string, dir: string): Runner => ({
       return {
         commits: commitsSinceReview(work, state.clone, state.reviewedHead, head),
         rounds: reReviewRounds(state),
+        moves: movesSince(state),
       };
     },
     proofreadSentBack: workspace(dir).has("pr") ? proofreadSendBacks(state, workspace(dir).read("pr").headCommit) : 0,

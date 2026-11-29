@@ -361,9 +361,14 @@ export interface CompareCommit {
  * The branch's own commits among `commits`, oldest first, as `git rev-list --first-parent` would give them: a merge is
  * one row saying how many commits it brought in, rather than each of them listed as if the PR had made it (#160 after a
  * merge from master listed every master commit).
+ *
+ * When the head isn't among them (compare is asked for one page, so a big merge from master can push it out), the walk
+ * would find nothing and read as up to date, so it falls back to the plain list of what came back: too many rows,
+ * but never none.
  */
 export function branchOwn(commits: CompareCommit[], head: string): Since["commits"] {
   const bySha = new Map(commits.map((each) => [each.sha, each]));
+  if (!bySha.has(head)) return commits.map(asRow);
   // Walk first parents from the head, while they are in the range.
   const walk = (sha: string | undefined, found: CompareCommit[]): CompareCommit[] => {
     const each = sha === undefined ? undefined : bySha.get(sha);
@@ -394,9 +399,14 @@ export function branchOwn(commits: CompareCommit[], head: string): Since["commit
     { seen: new Set<string>(), counts: new Map<string, number>() },
   );
   return own.map((each) => ({
-    sha: each.sha,
-    subject: each.commit.message.split("\n")[0]!,
-    url: each.html_url,
+    ...asRow(each),
     ...(each.parents.length > 1 ? { merged: counts.get(each.sha) ?? 0 } : {}),
   }));
 }
+
+/** A compare commit as a row of the banner. */
+const asRow = (each: CompareCommit): Since["commits"][number] => ({
+  sha: each.sha,
+  subject: each.commit.message.split("\n")[0]!,
+  url: each.html_url,
+});

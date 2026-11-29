@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import diffJson from "./fixtures/example/diff.json";
 import annotationsJson from "./fixtures/example/review.json";
-import { checkReview, findOccurrences, foldedRuns, foldReason, loadReview, namePattern } from "../src/review/model.ts";
+import {
+  checkReview,
+  findOccurrences,
+  FOLDED_FILE_BLOCKS,
+  foldedFileSummary,
+  foldedRuns,
+  foldedWhole,
+  foldReason,
+  loadReview,
+  namePattern,
+} from "../src/review/model.ts";
 import { reviewSchema } from "../src/review/schema.ts";
 import type { DiffFile } from "../src/diff/parseDiff.ts";
 
@@ -173,6 +183,36 @@ describe("foldReason", () => {
     hunks: [added(count)],
   });
 
+  it("folds a run of removed lines on its own by their old numbers, leaving the new lines either side", () => {
+    const file: DiffFile = {
+      path: "src/inbox.ts",
+      added: 2,
+      removed: 3,
+      hunks: [
+        {
+          context: "",
+          lines: [
+            ["+", null, 143, "  const found = await Promise.all(["],
+            ["-", 140, null, "  for (const repo of repos) {"],
+            ["-", 141, null, "    open.push(await list(repo));"],
+            ["-", 142, null, "  }"],
+            ["+", null, 144, "  ]);"],
+          ],
+        },
+      ],
+    };
+    const span = { from: 140, to: 142, kind: "removed", summary: "the old loop over repos", side: "old" as const };
+    const review = reviewOf([file], { blocks: { "src/inbox.ts": [{ title: "In parallel", spans: [span] }] } });
+    expect(foldedRuns(review, "src/inbox.ts", 0)).toEqual([
+      { from: 1, to: 4, kind: "removed", summary: "the old loop over repos" },
+    ]);
+    // Its ends are checked against the removed lines' numbers, not the new ones.
+    const stray = { ...span, from: 143, to: 144 };
+    expect(() => reviewOf([file], { blocks: { "src/inbox.ts": [{ title: "In parallel", spans: [stray] }] } })).toThrow(
+      /span of removed lines 143-144/,
+    );
+  });
+
   it("folds what the review folds, but never a block holding a decision", () => {
     const decision = {
       id: "d",
@@ -321,6 +361,69 @@ describe("foldReason", () => {
       "src/a.ts block 1 has a section at line 99, which is not in it",
       "src/a.ts block 1 has a span 2-40 whose ends are not in it",
     ]);
+  });
+
+  // A file of `count` hunks of three lines each, numbered on from each other so every hunk is its own.
+  const hunked = (path: string, count: number): DiffFile => ({
+    path,
+    added: count * 3,
+    removed: 0,
+    hunks: Array.from({ length: count }, (_, hunkIndex) => ({
+      context: "",
+      lines: [0, 1, 2].map((offset): DiffFile["hunks"][number]["lines"][number] => [
+        "+",
+        null,
+        hunkIndex * 10 + offset + 1,
+        `hunk ${hunkIndex} line ${offset}`,
+      ]),
+    })),
+  });
+  const foldedBlocks = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      title: `Part ${index + 1}`,
+      fold: index === 0 ? "moved" : "generated",
+    }));
+
+  it("draws a file as one row only when every one of enough blocks is folded by the review", () => {
+    const enough = reviewOf([hunked("big.ts", FOLDED_FILE_BLOCKS)], {
+      blocks: { "big.ts": foldedBlocks(FOLDED_FILE_BLOCKS) },
+    });
+    expect(foldedWhole(enough, "big.ts")).toBe(true);
+    const few = FOLDED_FILE_BLOCKS - 1;
+    const tooFew = reviewOf([hunked("big.ts", few)], { blocks: { "big.ts": foldedBlocks(few) } });
+    expect(foldedWhole(tooFew, "big.ts")).toBe(false);
+    const oneOpen = reviewOf([hunked("big.ts", FOLDED_FILE_BLOCKS)], {
+      blocks: { "big.ts": [...foldedBlocks(FOLDED_FILE_BLOCKS - 1), { title: "Open" }] },
+    });
+    expect(foldedWhole(oneOpen, "big.ts")).toBe(false);
+  });
+
+  it("keeps a file open when one of its folded blocks holds a finding", () => {
+    const comment = {
+      id: "c",
+      kind: "nit" as const,
+      title: "This one",
+      recommendation: "",
+      path: "big.ts",
+      match: "hunk 1 line 1",
+      body: "",
+    };
+    const review = reviewOf([hunked("big.ts", FOLDED_FILE_BLOCKS)], {
+      comments: [comment],
+      blocks: { "big.ts": foldedBlocks(FOLDED_FILE_BLOCKS) },
+    });
+    expect(foldedWhole(review, "big.ts")).toBe(false);
+  });
+
+  it("sums a folded file up by its fold kinds, its first two titles and how many more", () => {
+    const blocks = foldedBlocks(4);
+    const review = reviewOf([hunked("big.ts", 4)], { blocks: { "big.ts": blocks } });
+    expect(foldedFileSummary(review, "big.ts")).toEqual({
+      kinds: ["moved", "generated"],
+      shown: "Part 1; Part 2",
+      more: " and 2 more",
+      blocks: 4,
+    });
   });
 });
 

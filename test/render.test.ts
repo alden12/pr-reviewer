@@ -105,6 +105,32 @@ describe("renderReview", () => {
     expect(changedView).toContain("### src/a.ts (changed during review, by abc1234)");
     expect(view).not.toContain("## Tests");
   });
+
+  it("draws a file whose every block is folded as one line", () => {
+    const hunk = (from: number): DiffFile["hunks"][number] => ({
+      context: "",
+      lines: [
+        ["+", null, from + 1, "a"],
+        ["+", null, from + 2, "b"],
+      ],
+    });
+    const plan: DiffFile = { path: "plan.yaml", added: 6, removed: 0, hunks: [hunk(0), hunk(10), hunk(20)] };
+    const folded = loadReview([...files, plan], {
+      ...review.annotations,
+      steps: [{ id: "one", title: "The change", files: ["src/a.ts", "plan.yaml"] }],
+      blocks: {
+        ...review.annotations.blocks,
+        "plan.yaml": [
+          { title: "Items", fold: "plan" },
+          { title: "Statuses", fold: "plan" },
+          { title: "Layout", fold: "generated" },
+        ],
+      },
+    });
+    expect(renderReview(folded)).toContain(
+      "### plan.yaml\n\n[…plan, generated] Items; Statuses and 1 more (3 blocks, folded)",
+    );
+  });
 });
 
 describe("distinctNames", () => {

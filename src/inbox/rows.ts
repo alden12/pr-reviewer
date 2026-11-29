@@ -198,7 +198,6 @@ export interface Filters {
   everything: boolean;
   /** `null` for everyone, else one login. */
   author: string | null;
-  repo: string | null;
   /** Show bots' PRs. Off by default: a repo nobody tends collects years of dependency bumps, which bury the rest. */
   bots: boolean;
 }
@@ -209,12 +208,11 @@ export const isBot = (login: string): boolean => login.endsWith("[bot]");
 /** The reader wrote it, or is asked to review it. */
 export const involvesMe = (row: Row): boolean => row.mine || row.pr.reviewRequested;
 
-export const filterRows = (rows: Row[], { everything, author, repo, bots }: Filters): Row[] =>
+export const filterRows = (rows: Row[], { everything, author, bots }: Filters): Row[] =>
   rows.filter(
     (row) =>
       (everything || involvesMe(row)) &&
       (author === null || row.pr.author === author) &&
-      (repo === null || repoKey(row.pr.repo) === repoKey(repo)) &&
       (bots || author !== null || !isBot(row.pr.author)),
   );
 
@@ -237,18 +235,12 @@ export const mergeTicks = (saved: string[] | null, repos: string[], ticked: stri
   ...ticked,
 ];
 
-/** The values each filter offers, from the rows there are: the reader first among authors, then by name; bots' repos only while bots show. */
-export function filterOptions(
-  rows: Row[],
-  me: string,
-  bots = false,
-): { authors: string[]; repos: string[]; bots: number } {
+/** The values each filter offers, from the rows there are: the reader first among authors, then by name. */
+export function filterOptions(rows: Row[], me: string): { authors: string[]; bots: number } {
   const distinct = (values: string[]) => [...new Set(values)].sort((left, right) => left.localeCompare(right));
   const authors = distinct(rows.map((row) => row.pr.author).filter((author) => !isBot(author)));
   return {
     authors: authors.includes(me) ? [me, ...authors.filter((author) => author !== me)] : authors,
-    // While bots are hidden, a repo with only their PRs would be a chip that shows nothing.
-    repos: distinct(rows.filter((row) => bots || !isBot(row.pr.author)).map((row) => row.pr.repo)),
     /** How many PRs are bots', for the line that says they are hidden. */
     bots: rows.filter((row) => isBot(row.pr.author)).length,
   };

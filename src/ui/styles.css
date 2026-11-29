@@ -123,6 +123,11 @@ body {
   margin: 3rem auto;
   padding: 0 16px;
 }
+.load-error pre {
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-size: 12px;
+}
 button {
   font: inherit;
   color: inherit;
@@ -288,9 +293,10 @@ code,
   text-decoration: underline;
 }
 
-/* What a jump scrolls to lands below the pinned toolbar and its file's pinned header, not under them. */
+/* What a jump scrolls to lands below the pinned toolbar and its file's pinned header, not under them.
+   SCROLL_PADDING_FALLBACK in App.tsx is this with the fallback toolbar height; change both. */
 html {
-  scroll-padding-top: calc(var(--toolbar-h, 48px) + 44px);
+  scroll-padding-top: calc(var(--toolbar-h, 52px) + 44px);
 }
 
 /* Toolbar: pinned, so progress stays in sight while reading */
@@ -350,10 +356,6 @@ html {
 .toolbar .progress {
   font-variant-numeric: tabular-nums;
 }
-/* Beside the progress at the bar's right, rather than floating in the middle between it and the back link. */
-.toolbar .toolbar-note {
-  margin-left: auto;
-}
 .hint {
   font-size: 12.5px;
   color: var(--muted);
@@ -374,8 +376,8 @@ html {
 .tree {
   position: sticky;
   /* Below the pinned toolbar, whose height it measures (Toolbar.tsx). */
-  top: calc(env(safe-area-inset-top, 0px) + var(--toolbar-h, 48px) + 8px);
-  max-height: calc(100vh - var(--toolbar-h, 48px) - 20px);
+  top: calc(env(safe-area-inset-top, 0px) + var(--toolbar-h, 52px) + 8px);
+  max-height: calc(100vh - var(--toolbar-h, 52px) - 20px);
   overflow-y: auto;
   font-size: 13px;
   display: flex;
@@ -550,7 +552,7 @@ html {
 /* Pinned under the toolbar while its file is on screen, so Viewed is in reach at the bottom of a long file */
 .file-head {
   position: sticky;
-  top: var(--toolbar-h, 48px);
+  top: var(--toolbar-h, 52px);
   z-index: 3;
   display: flex;
   align-items: center;
@@ -1606,20 +1608,13 @@ tr.comment-row td {
   padding: 2px 0;
   font-size: 12px;
 }
+/* The shared `.spinner` below, smaller, to sit in a line of small text. */
 .since-review .spinner {
-  display: inline-block;
   width: 9px;
   height: 9px;
-  border: 1.5px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
+  margin-right: 0;
+  border-width: 1.5px;
   vertical-align: -1px;
-  animation: since-spin 0.8s linear infinite;
-}
-@keyframes since-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 /* The count of commits since the review in the sticky toolbar, linking to the banner. */
 .since-badge {
@@ -1675,9 +1670,6 @@ tr.comment-row td {
   .toolbar,
   .file-head {
     transition: none;
-  }
-  .since-review .spinner {
-    animation: none;
   }
   .spinner {
     animation: none;
@@ -1754,11 +1746,9 @@ tr.comment-row td {
   .bar-hidden .file-head {
     top: 0;
   }
-  /* Slides with the toolbar, at its pace, so no gap opens between them as it comes back. */
   .file-head {
+    /* Slides with the toolbar, at its pace, so no gap opens between them as it comes back. */
     transition: top 0.2s ease;
-  }
-  .file-head {
     flex-wrap: wrap;
     row-gap: 2px;
     padding: 5px 10px;

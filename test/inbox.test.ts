@@ -133,15 +133,10 @@ describe("the home page's rows", () => {
     ]);
   });
 
-  it("filters by author and repo, and offers the reader first", () => {
+  it("filters by author, and offers the reader first", () => {
     const rows = rowsOf(inboxOf([pr(1), pr(2, { author: "zed" }), pr(3, { author: "ann", repo: "me/site" })]), []);
-    expect(
-      filterRows(rows, { everything: true, author: "zed", repo: null, bots: false }).map((row) => row.pr.number),
-    ).toEqual([2]);
-    expect(
-      filterRows(rows, { everything: true, author: null, repo: "me/site", bots: false }).map((row) => row.pr.number),
-    ).toEqual([3]);
-    expect(filterOptions(rows, "me")).toEqual({ authors: ["me", "ann", "zed"], repos: ["me/app", "me/site"], bots: 0 });
+    expect(filterRows(rows, { everything: true, author: "zed", bots: false }).map((row) => row.pr.number)).toEqual([2]);
+    expect(filterOptions(rows, "me")).toEqual({ authors: ["me", "ann", "zed"], bots: 0 });
   });
 
   it("shows only the PRs involving the reader unless asked for everything", () => {
@@ -150,7 +145,7 @@ describe("the home page's rows", () => {
       [],
     );
     const shown = (everything: boolean) =>
-      filterRows(rows, { everything, author: null, repo: null, bots: false }).map((row) => row.pr.number);
+      filterRows(rows, { everything, author: null, bots: false }).map((row) => row.pr.number);
     expect(shown(false)).toEqual([3, 1]);
     expect(shown(true)).toEqual([3, 2, 1]);
   });
@@ -174,13 +169,10 @@ describe("the home page's rows", () => {
   it("hides bots' PRs unless asked, and says how many", () => {
     const rows = rowsOf(inboxOf([pr(1), pr(2, { author: "dependabot[bot]" })]), []);
     const shown = (bots: boolean) =>
-      filterRows(rows, { everything: true, author: null, repo: null, bots }).map((row) => row.pr.number);
+      filterRows(rows, { everything: true, author: null, bots }).map((row) => row.pr.number);
     expect(shown(false)).toEqual([1]);
     expect(shown(true)).toEqual([2, 1]);
-    expect(filterOptions(rows, "me")).toEqual({ authors: ["me"], repos: ["me/app"], bots: 1 });
-    const botRepo = rowsOf(inboxOf([pr(1), pr(2, { author: "dependabot[bot]", repo: "me/old" })]), []);
-    expect(filterOptions(botRepo, "me").repos).toEqual(["me/app"]);
-    expect(filterOptions(botRepo, "me", true).repos).toEqual(["me/app", "me/old"]);
+    expect(filterOptions(rows, "me")).toEqual({ authors: ["me"], bots: 1 });
   });
 
   it("lists past reviews of merged or closed PRs, latest first, and none of an open one", () => {
@@ -451,6 +443,16 @@ describe("branchOwn", () => {
       { sha: "a", subject: "commit a", merged: undefined },
       { sha: "M", subject: "Merge branch 'master'", merged: 2 },
       { sha: "b", subject: "commit b", merged: undefined },
+    ]);
+  });
+
+  it("lists every commit that came back when the head isn't among them, rather than none", () => {
+    // A page of compare that a big merge from master filled before reaching the branch's head.
+    const commits = [commit("a", ["r"]), commit("m1", ["base"]), commit("m2", ["m1"])];
+    expect(branchOwn(commits, "b").map(({ sha, merged }) => ({ sha, merged }))).toEqual([
+      { sha: "a", merged: undefined },
+      { sha: "m1", merged: undefined },
+      { sha: "m2", merged: undefined },
     ]);
   });
 

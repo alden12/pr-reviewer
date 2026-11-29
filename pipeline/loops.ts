@@ -7,8 +7,8 @@
  *
  * | Loop | Bound |
  * | --- | --- |
- * | the fix step's commits back to review | only commits that need it (a fix for a blocking finding), at most `MAX_REREVIEWS` round; the rest are listed in the review as not re-reviewed, with the command to go again, so a person decides |
- * | new work pushed while the run went (a commit the fix step didn't make) | never sent back: listed in the review as not re-reviewed, so a run reviews the PR as it was unless a person asks for more. A run on a branch of its own, which nothing else can move, is the next step (FLOW-39) |
+ * | the fix step's commits back to review | only commits that need it (a fix for a blocking finding, or new work past `MAX_MOVES`), at most `MAX_REREVIEWS` round; the rest are listed in the review as not re-reviewed, with the command to go again, so a person decides |
+ * | the PR moving on (a commit the fix step didn't make: new work pushed meanwhile) back to review | a fresh round each time, since it is new work rather than a fix's loop, at most `MAX_MOVES` since a person last stepped in; past that, it counts as a commit needing the row above's round, then is listed |
  * | the proofread's issues back to judge, narrate or review | once per head (`proofreadSendBacks`); after that, notes. Review is on purpose: a stale finding can only be put right there |
  * | anything back to the same step | `MAX_SENDBACKS_PER_STEP` per head since a person last stepped in, then the run stops for one |
  * | the runner's moves in one go | `STEP_IDS.length * 3` (`runner.ts`) |
@@ -31,6 +31,12 @@ export const notLookedAt = (commits: CommitSinceReview[], rounds: number): strin
  * found mostly nits in the last round's fixes. Past it, the reader is asked rather than the run going round.
  */
 export const MAX_REREVIEWS = 1;
+/**
+ * Times the PR can move on under a run (new work pushed while it was going) before the new commits are listed rather
+ * than reviewed: each is a fresh round, but a fix step that commits without naming the commit in an outcome would
+ * otherwise read as new work every round and go round for ever.
+ */
+export const MAX_MOVES = 3;
 /** Times the review can be sent back to one step at one head before the run stops for a person. */
 export const MAX_SENDBACKS_PER_STEP = 3;
 
@@ -58,9 +64,9 @@ export function commitsSinceReview(
     cwd: clone,
     encoding: "utf8",
   });
-  // Fail closed: when git can't say what came since (the reviewed head isn't in this clone), it may be the fix step's
-  // own work, so it gets a round of review (marked as needing one), rather than read as nothing or only listed.
-  if (listed.status !== 0 || head === "") return [{ sha: head || reviewedHead, fix: false, blocking: true }];
+  // Fail closed: when git can't say what came since (the reviewed head isn't in this clone), treat it as new work to
+  // review rather than as nothing.
+  if (listed.status !== 0 || head === "") return [{ sha: head || reviewedHead, fix: false, blocking: false }];
   const outcomes = work.has("outcomes") ? work.read("outcomes") : {};
   const kinds = new Map(
     work.has("findings") ? work.read("findings").findings.map((finding) => [finding.id, finding.kind]) : [],
@@ -108,12 +114,9 @@ export function filesChangedBy(clone: string, shas: string[]): Record<string, st
 export const isPlanFile = (path: string): boolean =>
   /(^|\/)(attraverso\.yaml|[^/]+\.apm\.yaml)$/.test(path) || /(^|\/)\.(attraverso|apm)\//.test(path);
 
-/**
- * Whether any of these commits is worth a round of review: a fix for a blocking finding. New work pushed while the run
- * went is listed, never reviewed by the run on its own (Alden, 2026-11-26): it reviews the PR as it was, and a person
- * asks for more with `back <name> review`.
- */
-export const needsReReview = (commits: CommitSinceReview[]): boolean => commits.some((commit) => commit.blocking);
+/** Whether any of these commits is worth a round of review: new work, or a fix for a blocking finding. */
+export const needsReReview = (commits: CommitSinceReview[]): boolean =>
+  commits.some((commit) => !commit.fix || commit.blocking);
 
 /**
  * What to do with the commits since the review, decided once for the check and the review file alike: send them back
@@ -143,6 +146,12 @@ export function reReviewRounds(state: ReviewState): number {
       entry.sentBack?.reason === "moved",
   );
   return state.history.slice(since + 1).filter((entry) => entry.sentBack?.reason === "unreviewed").length;
+}
+
+/** Times the PR has moved on under the run since a person last stepped in (a `start`, or a `back` by hand). */
+export function movesSince(state: ReviewState): number {
+  const since = state.history.findLastIndex((entry) => entry.step === "start" || entry.reset === true);
+  return state.history.slice(since + 1).filter((entry) => entry.sentBack?.reason === "moved").length;
 }
 
 /**

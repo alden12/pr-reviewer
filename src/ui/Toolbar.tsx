@@ -56,10 +56,9 @@ const FLICK = 1.2;
  * On a small screen the bar hides while the reader scrolls down and comes back when they scroll up far or fast, so it
  * costs no reading space (Alden, reading on a phone). A class on the page, which only the small-screen styles act on.
  *
- * Only once the bar is stuck to the top: while what sits above it in the page (the PR's header) is still on screen,
- * the bar is in its place below it, and sliding it would make it jump up and down there (a phone's header is taller
- * than any fixed distance would allow for). It hides once the page has scrolled a bar's height past sticking, so it
- * doesn't vanish the moment it sticks.
+ * Only once the page has scrolled a bar's height past where the bar sticks, so it doesn't vanish the moment it
+ * sticks. The bar heads the page, so that is a bar's height of scrolling; were something placed above it, the
+ * distance is measured from that element's bottom instead, so the bar would not slide while still in its place.
  */
 function useHideOnScroll(bar: RefObject<HTMLDivElement | null>): void {
   useEffect(() => {
@@ -128,8 +127,8 @@ export function ViewSwitches() {
 }
 
 /**
- * Progress, pinned to the top as the reader scrolls: the defaults suit a first read, and each can
- * be turned off.
+ * The bar pinned to the top as the reader scrolls: the way back, the review's note, the commits-since badge and
+ * progress. How the code is shown is `ViewSwitches`, in the PR's header.
  */
 export function Toolbar({
   home,
@@ -170,8 +169,11 @@ export function Toolbar({
           {home}
         </a>
       )}
-      <span className="toolbar-note">{folded > 0 && `${folded} low-value block${folded === 1 ? "" : "s"} folded`}</span>
+      {/* The note goes with the badge and progress, so where the bar wraps they wrap together. */}
       <span className="controls">
+        <span className="toolbar-note">
+          {folded > 0 && `${folded} low-value block${folded === 1 ? "" : "s"} folded`}
+        </span>
         <SinceBadge />
         <span className="progress">
           {viewed} / {review.order.length} viewed · <LeftToRead />

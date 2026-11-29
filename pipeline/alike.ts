@@ -119,11 +119,20 @@ export interface Copy {
  * the copies it can't see, across hunks and files. Every place after the first is listed, pointing at the first.
  */
 export function copiesAcross(hunks: { path: string; hunk: Hunk; hidden: (number: number) => boolean }[]): Copy[] {
-  const chunks = hunks.flatMap(({ path, hunk, hidden }) => chunksOf(hunk, hidden).map((chunk) => ({ path, chunk })));
-  return chunks.flatMap(({ path, chunk }, index) => {
-    const first = chunks.findIndex((other) => other.chunk.text === chunk.text);
-    if (first === index) return [];
-    const original = chunks[first]!;
+  const chunks = hunks.flatMap(({ path, hunk, hidden }, entry) =>
+    chunksOf(hunk, hidden).map((chunk) => ({ path, entry, chunk })),
+  );
+  // Each text's first place, and its first place in a different hunk from that one: enough to answer "the first place
+  // before this one in another hunk" with one lookup, rather than comparing every chunk with every chunk before it.
+  const seen = new Map<string, { first: (typeof chunks)[number]; other?: (typeof chunks)[number] }>();
+  return chunks.flatMap((current) => {
+    const { path, entry, chunk } = current;
+    const places = seen.get(chunk.text);
+    if (places === undefined) seen.set(chunk.text, { first: current });
+    else if (places.other === undefined && entry !== places.first.entry) places.other = current;
+    // The first place before this one in another hunk: a repeat within its own hunk is left to `alikeRuns`.
+    const original = places?.first.entry !== entry ? places?.first : places.other;
+    if (original === undefined) return [];
     return [
       {
         path,

@@ -112,26 +112,30 @@ if (running !== null && requested !== null) {
 
 /**
  * The chosen review, or, when it doesn't fit its diff, the run rebuilding it (a run between refetch and assemble), or
- * failing that a line saying it is out of step, rather than a thrown error and a blank page.
+ * failing that a line saying it doesn't fit and why, rather than a thrown error and a blank page.
  */
 async function showReview(name: string, annotations: unknown): Promise<void> {
   const loaded = (() => {
     try {
-      return loadReview(diff, annotations);
-    } catch {
-      return null;
+      return { review: loadReview(diff, annotations), error: "" };
+    } catch (error) {
+      console.error(error);
+      return { review: null, error: error instanceof Error ? error.message : String(error) };
     }
   })();
-  if (loaded === null) {
+  if (loaded.review === null) {
     const run = served ? ((await ask(`api/run/${encodeURIComponent(name)}`)) as RunState | null) : null;
-    document.title = "Review being rebuilt";
+    document.title = run === null ? "Review doesn't fit its diff" : "Review being rebuilt";
     root.render(
       <StrictMode>
         {run === null ? (
-          <p className="load-error">
-            This review doesn't match its diff yet, which happens while a run is rebuilding it. Reload once the run
-            finishes.
-          </p>
+          <div className="load-error">
+            <p>
+              This review doesn't fit its diff
+              {served && ", and no run is rebuilding it. If one has just started, reload once it finishes"}.
+            </p>
+            <pre>{loaded.error}</pre>
+          </div>
         ) : (
           <RunInProgress name={name} run={run} />
         )}
@@ -139,7 +143,7 @@ async function showReview(name: string, annotations: unknown): Promise<void> {
     );
     return;
   }
-  const review = loaded;
+  const { review } = loaded;
   const token = writeToken();
   // What the reader opens and folds back, logged by the server beside a local review (KNOW-4).
   const record =
