@@ -21,6 +21,9 @@ heading can't lean on the one above it, on the code below it, or on a comment th
   on", not "Checking a step's files moves into problemsWith too, starting with each file against its schema".
 - **Say what changed for the reader, not the mechanism's name.** "Names with `$` in them now match whole", not
   "dollar-aware edges": the code's word for a thing means nothing to someone who hasn't read the code yet.
+- **Every code name goes in backticks**, in titles, sections, whys and hints alike: a function, type, variable,
+  field or other identifier from the code (`` `SinceState` ``, `` `states` ``). The app draws what is in backticks as
+  highlighted code, and never guesses which words are names, so a name left bare reads as an English word.
 - **Don't copy the code's comments.** They are written for someone reading the code around them; say the point again
   in your own words.
 - Longer and clear beats short and cryptic.

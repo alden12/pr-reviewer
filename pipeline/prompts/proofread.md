@@ -32,6 +32,8 @@ or section, the defaults: nothing assumed beyond this prompt) and the reviewed r
 6. **Dense lines get a hint.** A line you had to read twice (a regex, a chained filter, a three-part condition)
    with no hint (`› ...` above it) should have one; a hint that only repeats its line should go.
 7. **Findings sit where they are about**, and nothing that asks for the reader is behind a fold.
+8. **Code names are in backticks.** A function, type or variable named bare in a heading, why, hint, summary or
+   finding's title goes back to the step that wrote it: the app draws only what is in backticks as code.
 
 To trace a problem back to the step that made it, you may also read `narrative.json` (headings, sections, hints),
 `folds.json` (folds and spans), `findings.json` and `review.json` in the same folder.

@@ -80,6 +80,8 @@ earlier finding's id where it is the same problem, so its history follows it.
 }
 ```
 
+- **`title`**: every code name in it (a function, type, variable or other identifier) in backticks, so the app draws
+  it as code: "`loadList` drops the last page", not "loadList drops the last page".
 - **`item`**: when the finding is about something the plan already has an item for (`search_plan` for it: the
   attraverso tools take a `project`, which `list_projects` names, the one whose plan sits nearest the file), its
   ref as `project:REF`. One already on that project's Next list is shown only as "planned", out of the way, so this
