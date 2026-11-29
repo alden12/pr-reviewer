@@ -32,6 +32,9 @@
   --tok-title: #5b3cc4;
   --tok-type: #0f6672;
   --tok-comment: #7c8596;
+  /* A fold's band and its edge (FLOW-4). */
+  --fold-bg: #eef0f4;
+  --fold-edge: #c3c9d3;
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light;
@@ -69,6 +72,8 @@
     --tok-title: #b4a2ff;
     --tok-type: #6fd0dc;
     --tok-comment: #6f798b;
+    --fold-bg: #1c2129;
+    --fold-edge: #3a4250;
     color-scheme: dark;
   }
 }
@@ -104,6 +109,8 @@
   --tok-title: #b4a2ff;
   --tok-type: #6fd0dc;
   --tok-comment: #6f798b;
+  --fold-bg: #1c2129;
+  --fold-edge: #3a4250;
   color-scheme: dark;
 }
 
@@ -864,42 +871,97 @@ tr.hidden-comment button:hover {
   color: var(--muted);
 }
 
-/* Folded block: still visibly there */
+/*
+ * Every fold, the same everywhere: a sunk band with a dashed edge and a bar down its left, so hidden code never reads as
+ * a line of the diff, and the kind and line count as a tag the eye can find. A preview's lines are code, highlighted,
+ * a step back from the real lines around them.
+ */
 tr.fold td {
-  padding: 4px 12px !important;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
+  padding: 5px 12px !important;
+  background: var(--fold-bg);
+  border-top: 1px dashed var(--fold-edge);
+  border-bottom: 1px dashed var(--fold-edge);
+  box-shadow: inset 3px 0 0 var(--fold-edge);
 }
-tr.fold button {
+tr.fold + tr.fold td {
+  border-top: 0;
+}
+.fold-row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: baseline;
-  color: var(--faint);
+  color: var(--muted);
   font-family: var(--font-sans);
   font-size: 13px;
-  width: 100%;
+  cursor: pointer;
+  min-width: 0;
 }
-tr.fold button:hover {
-  color: var(--muted);
+.fold-row:hover .kind {
+  color: var(--fg);
+  border-color: var(--muted);
 }
-/* The kind and the count never wrap or shrink, so on a narrow screen the summary between them is what wraps. */
-tr.fold .kind {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  flex: none;
-  white-space: nowrap;
-}
-tr.fold.refold-run button {
-  opacity: 0.7;
-}
-tr.fold.refold-run .count {
-  color: var(--accent);
-}
-tr.fold .count {
+/* The tag never wraps or shrinks, so on a narrow screen what is beside it is what wraps. */
+.fold-row .kind {
   font-family: var(--font-mono);
   font-size: 11.5px;
   flex: none;
   white-space: nowrap;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--fold-edge);
+  border-radius: 4px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.fold-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fold-summary {
+  white-space: normal;
+}
+/* One line per thing inside: cut short rather than wrapped, so the preview keeps its shape. */
+.fold-preview {
+  /* No width of its own, so a long line never widens the diff's table: it takes the row's width and is cut there. */
+  display: block;
+  width: 0;
+  min-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+.fold-more {
+  font-size: 12px;
+  color: var(--faint);
+}
+tr.fold.refold-run .fold-row {
+  opacity: 0.75;
+}
+tr.fold.refold-run .count {
+  color: var(--accent);
+}
+.fold-row .count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  flex: none;
+  white-space: nowrap;
+  color: var(--faint);
+}
+@media (max-width: 700px) {
+  /* The tag above what it hides, so a preview line gets the width of the screen. */
+  .fold-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .fold-body {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 /* Syntax */

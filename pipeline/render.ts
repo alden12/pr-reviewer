@@ -5,9 +5,28 @@
  * the app shows, not a second idea of it.
  */
 import { segmentHunk } from "../src/review/comments.ts";
-import { foldedFileSummary, foldedRuns, foldedWhole, foldReason, type Review } from "../src/review/model.ts";
+import {
+  foldedFileSummary,
+  foldedRuns,
+  foldedWhole,
+  foldReason,
+  previewShown,
+  type FoldedRun,
+  type Review,
+} from "../src/review/model.ts";
 
 const SIGN: Record<string, string> = { "+": "+", "-": "-", " ": " " };
+
+/** A folded run as the app draws it: its kind, its summary unless the preview says it, then the preview's lines. */
+function foldedRun(run: FoldedRun): string[] {
+  const { shown, more } = previewShown(run.preview);
+  const summary = run.summaryShown ? ` ${run.summary}` : "";
+  return [
+    `  […${run.kind}]${summary} (${run.to - run.from} lines)`,
+    ...shown.map((line) => `      ${line}`),
+    ...(more > 0 ? [`      and ${more} more`] : []),
+  ];
+}
 
 /** One file's blocks as the reader sees them. */
 function renderFile(review: Review, path: string): string[] {
@@ -62,7 +81,7 @@ function renderFile(review: Review, path: string): string[] {
         if (run !== undefined) {
           if (drawnRuns.has(run.from)) return headings;
           drawnRuns.add(run.from);
-          return [...headings, `  […${run.kind}] ${run.summary} (${run.to - run.from} lines)`];
+          return [...headings, ...foldedRun(run)];
         }
         // Comments are hidden by default; one the PR adds or removes leaves a faint count, as in the app. A comment a
         // finding or decision is about shows, as in the app.

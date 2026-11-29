@@ -9,8 +9,10 @@ import {
   foldedRuns,
   foldedWhole,
   foldReason,
+  linesCount,
   loadReview,
   namePattern,
+  previewShown,
 } from "../src/review/model.ts";
 import { reviewSchema } from "../src/review/schema.ts";
 import type { DiffFile } from "../src/diff/parseDiff.ts";
@@ -204,7 +206,7 @@ describe("foldReason", () => {
     const span = { from: 140, to: 142, kind: "removed", summary: "the old loop over repos", side: "old" as const };
     const review = reviewOf([file], { blocks: { "src/inbox.ts": [{ title: "In parallel", spans: [span] }] } });
     expect(foldedRuns(review, "src/inbox.ts", 0)).toEqual([
-      { from: 1, to: 4, kind: "removed", summary: "the old loop over repos" },
+      { from: 1, to: 4, kind: "removed", summary: "the old loop over repos", preview: [], summaryShown: true },
     ]);
     // Its ends are checked against the removed lines' numbers, not the new ones.
     const stray = { ...span, from: 143, to: 144 };
@@ -276,11 +278,25 @@ describe("foldReason", () => {
     });
     // "line 20" is line index 20: four lines either side show, the rest fold.
     expect(foldedRuns(review, "GUIDE.md", 0)).toEqual([
-      { from: 0, to: 16, kind: "lines", summary: "16 more lines" },
-      { from: 25, to: 40, kind: "lines", summary: "15 more lines" },
+      {
+        from: 0,
+        to: 16,
+        kind: "lines",
+        summary: "further from what the review asks about",
+        preview: [],
+        summaryShown: true,
+      },
+      {
+        from: 25,
+        to: 40,
+        kind: "lines",
+        summary: "further from what the review asks about",
+        preview: [],
+        summaryShown: true,
+      },
     ]);
     expect(foldedRuns(review, "src/main.ts", 0)).toEqual([
-      { from: 0, to: 3, kind: "imports", summary: "3 import lines" },
+      { from: 0, to: 3, kind: "imports", summary: "3 import lines", preview: [], summaryShown: true },
     ]);
   });
 
@@ -309,6 +325,28 @@ describe("foldReason", () => {
     });
     // The removed import above the span folds with it; a removed line after it, and the context, stay.
     expect(foldedRuns(review, "src/b.ts", 0).map((run) => [run.from, run.to])).toEqual([[1, 4]]);
+  });
+
+  it("carries a span's preview, and draws its summary only where the judge said more than the lines do", () => {
+    const preview = { lines: ["interface A { a }", "type B = string"], summary: "types: A, B" };
+    const spans = [
+      { from: 1, to: 3, kind: "types", summary: "types: A, B", preview },
+      { from: 5, to: 7, kind: "types", summary: "the contract between steps", preview },
+      { from: 9, to: 10, kind: "repeat", summary: "2 more like this" },
+    ];
+    const review = reviewOf([newFile("src/a.ts", 10)], { blocks: { "src/a.ts": [{ title: "A", spans }] } });
+    expect(foldedRuns(review, "src/a.ts", 0).map((run) => [run.summaryShown, run.preview])).toEqual([
+      [false, preview.lines],
+      [true, preview.lines],
+      [true, []],
+    ]);
+  });
+
+  it("shows a few preview lines and leaves the rest to a count, and counts a fold's lines", () => {
+    const lines = (count: number) => Array.from({ length: count }, (_, index) => `type T${index} = string`);
+    expect(previewShown(lines(4))).toEqual({ shown: lines(4), more: 0 });
+    expect(previewShown(lines(6))).toEqual({ shown: lines(3), more: 3 });
+    expect([linesCount(1), linesCount(12)]).toEqual(["1 line", "12 lines"]);
   });
 
   it("leaves a deletion longer than the span showing, rather than folding it under the span's summary", () => {

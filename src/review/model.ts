@@ -241,7 +241,26 @@ export interface FoldedRun {
   to: number;
   kind: string;
   summary: string;
+  /** The span's preview lines, a line of code per thing inside (FLOW-25); empty for a span without one. */
+  preview: string[];
+  /** Whether `summary` is drawn: always without a preview, and with one only when it says more than the lines do. */
+  summaryShown: boolean;
 }
+
+/** Preview lines drawn before the rest become "and N more": four show whole, since "and 1 more" saves nothing. */
+export const PREVIEW_LINES = 4;
+
+/** The preview lines a fold row draws, and how many it leaves to "and N more". */
+export const previewShown = (lines: string[]): { shown: string[]; more: number } =>
+  lines.length <= PREVIEW_LINES
+    ? { shown: lines, more: 0 }
+    : { shown: lines.slice(0, PREVIEW_LINES - 1), more: lines.length - PREVIEW_LINES + 1 };
+
+/**
+ * "12 lines": how much a fold hides, on every fold row (FLOW-4), counted from the diff rather than written by the
+ * pipeline, so an older review's folds say it too.
+ */
+export const linesCount = (count: number): string => `${count} line${count === 1 ? "" : "s"}`;
 
 /**
  * A span's new line numbers as line indices [from, to) in its hunk, removed lines between them included, and so are
@@ -332,7 +351,15 @@ export function foldedRuns(review: Review, path: string, hunkIndex: number): Fol
     const range = spanIndices(hunk, span);
     return range === null
       ? []
-      : without(...range, asks).map(([from, to]) => ({ from, to, kind: span.kind, summary: span.summary }));
+      : without(...range, asks).map(([from, to]) => ({
+          from,
+          to,
+          kind: span.kind,
+          summary: span.summary,
+          preview: span.preview?.lines ?? [],
+          // A summary the judge left as code wrote it only restates the preview, so the lines say it alone.
+          summaryShown: span.preview === undefined || span.preview.summary !== span.summary,
+        }));
   });
   const inSpan = (index: number) => spans.some((run) => index >= run.from && index < run.to);
   const windowed = asks.length > 0 && blockFold(review, path, hunkIndex) !== null;
@@ -347,6 +374,14 @@ export function foldedRuns(review: Review, path: string, hunkIndex: number): Fol
         ? [...runs.slice(0, -1), [last[0], index + 1]]
         : [...runs, [index, index + 1]];
     }, [])
-    .map(([from, to]) => ({ from, to, kind: "lines", summary: `${to - from} more lines` }));
+    .map(([from, to]) => ({
+      from,
+      to,
+      kind: "lines",
+      // The row's label counts the lines, so the summary says why they fold instead of counting them twice.
+      summary: "further from what the review asks about",
+      preview: [],
+      summaryShown: true,
+    }));
   return [...spans, ...farRuns].filter((run) => run.to - run.from > 1).sort((a, b) => a.from - b.from);
 }

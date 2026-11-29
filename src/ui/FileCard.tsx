@@ -5,7 +5,15 @@ import { reReviewCommand, useReview } from "./context";
 import { Decision } from "./Decision";
 import { Finding } from "./Finding";
 import { escapeHtml, highlightLine, languageOf } from "./highlight";
-import { foldedFileSummary, foldedRuns, foldedWhole, foldReason, type FoldedRun } from "../review/model";
+import {
+  foldedFileSummary,
+  foldedRuns,
+  foldedWhole,
+  foldReason,
+  linesCount,
+  previewShown,
+  type FoldedRun,
+} from "../review/model";
 import type { Hint, Section } from "../review/schema";
 import { keepingPlace } from "./keepPlace";
 import { blockKey, commentId, fileId, fileShownCounts, isFolded, lineId } from "./state";
@@ -113,33 +121,92 @@ function lineHtml(text: string, language: string | null, names: RegExp, range: [
   return `${part(0, start)}<mark class="chg">${part(start, end)}</mark>${part(end, text.length)}`;
 }
 
-/** A run of lines folded inside a block (a span, or what is far from a question): its summary, which opens it. */
-function GapRow({ run, onOpen }: { run: FoldedRun; onOpen: () => void }) {
+/**
+ * Every fold's one row, so each says the same two things wherever it is (FLOW-4): that something is hidden, as its kind
+ * and how many lines (`[…types · 12 lines]`), and what it was, as a summary or a preview of a highlighted line per thing
+ * inside (FLOW-25). The whole row opens it, apart from a followable name in a preview, which follows as it does in code.
+ */
+function FoldRow({
+  className = "",
+  kind,
+  lines,
+  summary,
+  preview = [],
+  language = null,
+  end,
+  title,
+  onClick,
+}: {
+  className?: string;
+  kind: string;
+  lines: number;
+  summary?: string | undefined;
+  preview?: string[];
+  language?: string | null;
+  /** Said at the row's end: what the hunk changed, how many blocks, or the action. */
+  end?: string;
+  title?: string;
+  onClick: () => void;
+}) {
+  const { names } = useReview();
+  const { shown, more } = previewShown(preview);
   return (
-    <tr className="fold gap">
+    <tr className={`fold ${className}`.trim()}>
       <td colSpan={4}>
-        <button onClick={onOpen}>
-          <span className="kind">[…{run.kind}]</span>
-          <span>{run.summary}</span>
-          <span className="count">{run.to - run.from} lines</span>
-        </button>
+        <div
+          className="fold-row"
+          onClick={(event) => {
+            if (!(event.target as Element).closest(".follow")) onClick();
+          }}
+        >
+          <button className="kind" title={title}>
+            […{kind} · {linesCount(lines)}]
+          </button>
+          <div className="fold-body">
+            {summary && <span className="fold-summary">{summary}</span>}
+            {shown.map((line, index) => (
+              <code
+                key={index}
+                className="fold-preview"
+                dangerouslySetInnerHTML={{ __html: highlightLine(line, language, names) }}
+              />
+            ))}
+            {more > 0 && <span className="fold-more">and {more} more</span>}
+          </div>
+          {end && <span className="count">{end}</span>}
+        </div>
       </td>
     </tr>
+  );
+}
+
+/** A run of lines folded inside a block (a span, or what is far from a question): what it holds, which opens it. */
+function GapRow({ run, language, onOpen }: { run: FoldedRun; language: string | null; onOpen: () => void }) {
+  return (
+    <FoldRow
+      className="gap"
+      kind={run.kind}
+      lines={run.to - run.from}
+      summary={run.summaryShown ? run.summary : undefined}
+      preview={run.preview}
+      language={language}
+      onClick={onOpen}
+    />
   );
 }
 
 /** Above a run the reader opened: what it was folded to, and a way to fold it back, as a block's own "fold" has. */
 function RefoldRow({ run, onFold }: { run: FoldedRun; onFold: () => void }) {
   return (
-    <tr className="fold refold-run">
-      <td colSpan={4}>
-        <button onClick={onFold} title="Fold this back">
-          <span className="kind">[…{run.kind}]</span>
-          <span>{run.summary}</span>
-          <span className="count">fold</span>
-        </button>
-      </td>
-    </tr>
+    <FoldRow
+      className="refold-run"
+      kind={run.kind}
+      lines={run.to - run.from}
+      summary={run.summary}
+      end="fold"
+      title="Fold this back"
+      onClick={onFold}
+    />
   );
 }
 
@@ -313,6 +380,7 @@ function Lines({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIndex:
       <GapRow
         key={`gap-${run.from}`}
         run={run}
+        language={language}
         onOpen={() => dispatch({ type: "add", set: "unfolded", key: `${key}:${run.from}` })}
       />,
     ];
@@ -383,15 +451,13 @@ function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIn
   // The review's own fold hides the block to one line naming its kind, as before (FLOW-4).
   if (block?.fold && folded) {
     return (
-      <tr className="fold">
-        <td colSpan={4}>
-          <button onClick={() => dispatch({ type: "add", set: "unfolded", key })}>
-            <span className="kind">[…{block.fold}]</span>
-            <span>{block.title}</span>
-            <span className="count">{countChanges(hunk)}</span>
-          </button>
-        </td>
-      </tr>
+      <FoldRow
+        kind={block.fold}
+        lines={hunk.lines.length}
+        summary={block.title}
+        end={countChanges(hunk)}
+        onClick={() => dispatch({ type: "add", set: "unfolded", key })}
+      />
     );
   }
   const canRefold = reason !== null && !state.showAll && !folded;
@@ -417,14 +483,12 @@ function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIn
       </tr>
       {folded ? (
         // A default fold (a long new file, a large data change) keeps its heading and why: they are what to read.
-        <tr className="fold">
-          <td colSpan={4}>
-            <button onClick={() => dispatch({ type: "add", set: "unfolded", key })}>
-              <span className="kind">[…{reason}]</span>
-              <span>Show all {hunk.lines.length} lines</span>
-            </button>
-          </td>
-        </tr>
+        <FoldRow
+          kind={reason ?? "folded"}
+          lines={hunk.lines.length}
+          summary="Show all"
+          onClick={() => dispatch({ type: "add", set: "unfolded", key })}
+        />
       ) : (
         <Lines path={path} hunk={hunk} hunkIndex={hunkIndex} />
       )}
@@ -467,19 +531,15 @@ const rowsKey = (path: string) => `${path}#rows`;
 function FoldedFileRow({ path }: { path: string }) {
   const { review, dispatch } = useReview();
   const { kinds, shown, more, blocks } = foldedFileSummary(review, path);
+  const lines = (review.files[path]?.hunks ?? []).reduce((total, hunk) => total + hunk.lines.length, 0);
   return (
-    <tr className="fold">
-      <td colSpan={4}>
-        <button onClick={() => dispatch({ type: "add", set: "unfolded", key: rowsKey(path) })}>
-          <span className="kind">[…{kinds.join(", ")}]</span>
-          <span>
-            {shown}
-            {more}
-          </span>
-          <span className="count">{blocks} blocks</span>
-        </button>
-      </td>
-    </tr>
+    <FoldRow
+      kind={kinds.join(", ")}
+      lines={lines}
+      summary={`${shown}${more}`}
+      end={`${blocks} blocks`}
+      onClick={() => dispatch({ type: "add", set: "unfolded", key: rowsKey(path) })}
+    />
   );
 }
 

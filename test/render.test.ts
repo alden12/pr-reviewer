@@ -71,6 +71,33 @@ describe("renderReview", () => {
     expect(shown).toContain(">>> question: The note says too little");
   });
 
+  it("draws a span's preview under its fold, its summary only where it says more than the lines", () => {
+    const withPreview = (summary: string) =>
+      renderReview(
+        loadReview(files, {
+          ...review.annotations,
+          blocks: {
+            ...review.annotations.blocks,
+            "src/a.ts": review.annotations.blocks["src/a.ts"]!.map((block) => ({
+              ...block,
+              spans: [
+                {
+                  from: 1,
+                  to: 2,
+                  kind: "imports",
+                  summary,
+                  preview: { lines: ['import { a } from "./a"', 'import { b } from "./b"'], summary: "2 import lines" },
+                },
+              ],
+            })),
+          },
+        }),
+      );
+    const plain = withPreview("2 import lines");
+    expect(plain).toContain('[…imports] (2 lines)\n      import { a } from "./a"');
+    expect(withPreview("what the run needs")).toContain("[…imports] what the run needs (2 lines)");
+  });
+
   it("draws what the app first shows: spans as one line, sections above their part, comments hidden", () => {
     expect(view).toContain("[…imports] 2 import lines (2 lines)");
     expect(view).toContain("## The entry point");
