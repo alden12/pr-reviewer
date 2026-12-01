@@ -37,9 +37,18 @@ let settle: ReturnType<typeof setTimeout> | undefined;
  */
 const SETTLE_MS = 150;
 
+/**
+ * Whether a file is tall enough to have a bar at all: one that fits on screen would only ever jump from empty to full
+ * as it scrolled in, which says nothing and looks like a glitch (Alden, 2026-12-01).
+ */
+export const showsProgress = (height: number, screenHeight: number): boolean => height > screenHeight;
+
 function draw(entry: Tracked): void {
   const box = entry.file.getBoundingClientRect();
-  entry.bar.style.transform = `scaleX(${readShare(box.top, box.height, window.innerHeight)})`;
+  const shown = showsProgress(box.height, window.innerHeight);
+  // Hidden rather than removed, so it keeps its place and a file that grows (a fold opened) gets its bar back.
+  entry.bar.style.visibility = shown ? "" : "hidden";
+  if (shown) entry.bar.style.transform = `scaleX(${readShare(box.top, box.height, window.innerHeight)})`;
 }
 
 function schedule(): void {

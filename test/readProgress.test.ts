@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readShare } from "../src/ui/readProgress";
+import { readShare, showsProgress } from "../src/ui/readProgress";
 
 describe("readShare", () => {
   // A 1000px file, on an 800px screen.
@@ -21,5 +21,13 @@ describe("readShare", () => {
   it("is full for a file that fits on screen, and for one with no height", () => {
     expect(readShare(100, 300, 800)).toBe(1);
     expect(readShare(100, 0, 800)).toBe(1);
+  });
+});
+
+describe("showsProgress", () => {
+  it("shows a bar only on a file taller than the screen", () => {
+    expect(showsProgress(1000, 800)).toBe(true);
+    expect(showsProgress(800, 800)).toBe(false);
+    expect(showsProgress(300, 800)).toBe(false);
   });
 });
