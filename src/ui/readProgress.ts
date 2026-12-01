@@ -7,7 +7,7 @@
  *
  * **One listener for the page, and only the files on screen.** A review can hold fifty files; each registers its
  * section and bar here, an `IntersectionObserver` keeps the set of those on screen, and one scroll and resize
- * listener updates just those, at most once a frame. The bar is moved by writing its transform directly rather than
+ * listener updates just those, once the scroll has settled (`SETTLE_MS`). The bar is moved by writing its transform directly rather than
  * through React state, so scrolling never re-renders a file's thousand rows.
  */
 import { useEffect, type RefObject } from "react";
@@ -28,7 +28,14 @@ interface Tracked {
 const tracked = new Map<Element, Tracked>();
 const onScreen = new Set<Tracked>();
 let observer: IntersectionObserver | null = null;
-let frame = 0;
+let settle: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * How long the page must be still before the bars move. Tried on Alden's ask (2026-12-01) to see whether a bar that
+ * moves once the scroll has settled, easing to its new length (styles.css), is less distracting than one tracking
+ * every frame.
+ */
+const SETTLE_MS = 150;
 
 function draw(entry: Tracked): void {
   const box = entry.file.getBoundingClientRect();
@@ -36,11 +43,8 @@ function draw(entry: Tracked): void {
 }
 
 function schedule(): void {
-  if (frame !== 0) return;
-  frame = requestAnimationFrame(() => {
-    frame = 0;
-    onScreen.forEach(draw);
-  });
+  clearTimeout(settle);
+  settle = setTimeout(() => onScreen.forEach(draw), SETTLE_MS);
 }
 
 function start(): void {
@@ -50,7 +54,7 @@ function start(): void {
       if (found === undefined) continue;
       if (entry.isIntersecting) onScreen.add(found);
       else onScreen.delete(found);
-      // Drawn on its way out too, so a file scrolled past fast is left full rather than where the last frame caught it.
+      // Drawn on its way out too, so a file scrolled past fast is left full rather than where it was last drawn.
       draw(found);
     }
   });
@@ -63,8 +67,7 @@ function stop(): void {
   observer = null;
   window.removeEventListener("scroll", schedule);
   window.removeEventListener("resize", schedule);
-  cancelAnimationFrame(frame);
-  frame = 0;
+  clearTimeout(settle);
 }
 
 /** Keep `bar` showing how far through `file` the reader has scrolled, while `on` (a collapsed file has no bar). */

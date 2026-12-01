@@ -587,19 +587,26 @@ html {
   font-size: 13px;
 }
 /* How far through the file the reader has scrolled, along the sticky header's bottom edge (readProgress.ts). Moved
-   by its transform, from the left; no transition, since it follows the scroll frame by frame. */
+   by its transform, from the left, once the scroll settles, easing to its new length. */
 .read-progress {
   position: absolute;
   left: 0;
   right: 0;
   bottom: -1px;
-  height: 3px;
+  height: 2px;
   /* Its own token: darker than the accent in light, where the text is dark; the accent itself in dark, where mixing
      toward the light text made it paler than the back link. */
   background: var(--progress);
   transform: scaleX(0);
   transform-origin: left;
+  transition: transform 0.3s ease-out;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .read-progress {
+    transition: none;
+  }
 }
 
 .file.collapsed .file-head {
