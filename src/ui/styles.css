@@ -582,6 +582,20 @@ html {
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
+/* How far through the file the reader has scrolled, along the sticky header's bottom edge (readProgress.ts). Moved
+   by its transform, from the left; no transition, since it follows the scroll frame by frame. */
+.read-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 4px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+
 .file.collapsed .file-head {
   border-bottom: 0;
 }

@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { useCopy } from "./useCopy";
+import { useReadProgress } from "./readProgress";
 import type { DiffLine, Hunk } from "../diff/parseDiff";
 import { changedRanges, noteParagraphs, segmentHunk, stripMarker, type Segment } from "../review/comments";
 import { reReviewCommand, useReview } from "./context";
@@ -586,9 +588,12 @@ export function FileStat({ path, compact = false }: { path: string; compact?: bo
 
 export function FileCard({ path }: { path: string }) {
   const { review, state, dispatch } = useReview();
+  const section = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const file = review.files[path];
-  if (!file) return null;
   const collapsed = state.collapsed.has(path);
+  useReadProgress(section, bar, file !== undefined && !collapsed);
+  if (!file) return null;
   // Every block folded by the review's own fold: one row for the file rather than one per block (#156's plan file drew
   // 29, many just "and closed"), until the reader opens it.
   const allFolded =
@@ -596,8 +601,9 @@ export function FileCard({ path }: { path: string }) {
     !state.unfolded.has(rowsKey(path)) &&
     file.hunks.every((_, hunkIndex) => isFolded(review, state, path, hunkIndex));
   return (
-    <section className={`file${collapsed ? " collapsed" : ""}`} id={fileId(path)}>
+    <section className={`file${collapsed ? " collapsed" : ""}`} id={fileId(path)} ref={section}>
       <div className="file-head">
+        {!collapsed && <div className="read-progress" ref={bar} aria-hidden="true" />}
         <button
           className="chev"
           aria-label={collapsed ? "Expand file" : "Collapse file"}
