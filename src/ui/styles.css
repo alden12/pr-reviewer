@@ -9,6 +9,8 @@
   --line: #dfe3e9;
   --accent: #2a62c4;
   --accent-soft: #e6eefb;
+  /* The read-progress bar: the accent nudged toward the text, since as a solid bar it reads lighter than the back link's thin text in the same blue. */
+  --progress: color-mix(in srgb, var(--accent) 80%, var(--fg));
   --add: #e8f5eb;
   --add-num: #d3ecd9;
   --del: #fbeaea;
@@ -50,6 +52,7 @@
     --line: #2a303b;
     --accent: #7aa7ff;
     --accent-soft: #1d2b45;
+    --progress: var(--accent);
     --add: #14271b;
     --add-num: #1a3423;
     --del: #2c1919;
@@ -87,6 +90,7 @@
   --line: #2a303b;
   --accent: #7aa7ff;
   --accent-soft: #1d2b45;
+  --progress: var(--accent);
   --add: #14271b;
   --add-num: #1a3423;
   --del: #2c1919;
@@ -590,9 +594,9 @@ html {
   right: 0;
   bottom: -1px;
   height: 3px;
-  /* The accent, nudged toward the text colour: the back link is this same blue, but as thin text it reads darker
-     than a solid bar of it does, so the bar is mixed to match how the link looks (darker in light, softer in dark). */
-  background: color-mix(in srgb, var(--accent) 80%, var(--fg));
+  /* Its own token: darker than the accent in light, where the text is dark; the accent itself in dark, where mixing
+     toward the light text made it paler than the back link. */
+  background: var(--progress);
   transform: scaleX(0);
   transform-origin: left;
   pointer-events: none;
