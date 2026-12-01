@@ -589,8 +589,10 @@ html {
   left: 0;
   right: 0;
   bottom: -1px;
-  height: 4px;
-  background: var(--accent);
+  height: 3px;
+  /* The accent, nudged toward the text colour: the back link is this same blue, but as thin text it reads darker
+     than a solid bar of it does, so the bar is mixed to match how the link looks (darker in light, softer in dark). */
+  background: color-mix(in srgb, var(--accent) 80%, var(--fg));
   transform: scaleX(0);
   transform-origin: left;
   pointer-events: none;
