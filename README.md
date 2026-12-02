@@ -18,8 +18,8 @@ which supplies the repo's review rules, and the PR's repo is found among the che
 ```bash
 cd <the folder holding your attraverso.yaml>
 
-# attraverso's MCP server with the reviewer beside it, so its viewer has a PRs tab. The tab needs attraverso 0.10
-# (an alpha for now); a plain `npx attraverso` has no reviewer to find, and its viewer has no tab.
+# attraverso's MCP server with the reviewer beside it, so its viewer has a PRs tab. This reviewer needs attraverso
+# 1.0 (an alpha for now); a plain `npx attraverso` has no reviewer to find, and its viewer has no tab.
 claude mcp add --scope project attraverso -- npx -y -p attraverso@alpha -p @traverso/pr-reviewer attraverso
 
 # The review-pr skill, so /review-pr <pr> in Claude Code runs the whole loop. It won't replace a SKILL.md that

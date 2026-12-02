@@ -1,6 +1,6 @@
 {
   "name": "@traverso/pr-reviewer",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A tool to make reviewing pull requests faster and clearer.",
   "license": "Apache-2.0",
   "type": "module",
@@ -64,7 +64,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "attraverso": ">=0.9.0 <0.11.0 || >=0.10.0-alpha.0 <0.11.0 || >=1.0.0-alpha.0 <2.0.0",
+    "attraverso": ">=1.0.0-alpha.0 <2.0.0",
     "highlight.js": "^11.12.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
