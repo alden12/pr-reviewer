@@ -63,8 +63,9 @@ set. When he has said one outright, write it in.
 
 When a change is about the kind of file rather than this one PR (this repo's plan files always fold; its
 `fixtures/` never do), write it into the reviewed repo's attraverso plan so the next review starts from it:
-the `Review rules` context section (`get_context`, then `set_context` with the whole section). It holds prose for
-the reviewing agent and one fenced yaml block the code reads:
+the `Review rules` context item (find its ref with `search_plan` or `list_items` with status `context`, read it with
+`get_item`, then `edit_item` with the whole body). It holds prose for the reviewing agent and one fenced yaml block the
+code reads:
 
 ```yaml
 rules:
@@ -75,7 +76,7 @@ rules:
 ```
 
 Repo rules come before the defaults and the first match wins. Cite the PR as the rule's source
-(`sources` on `set_context`, kind `docs`, detail the PR's URL). A one-off belongs only in `folds.json`.
+(`sources` on `edit_item`, kind `docs`, detail the PR's URL). A one-off belongs only in `folds.json`.
 
 Write `folds.json` back with the same shape: one entry per hunk, in order.
 
