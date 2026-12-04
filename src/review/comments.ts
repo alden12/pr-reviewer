@@ -13,6 +13,12 @@ import type { Hunk } from "../diff/parseDiff";
  */
 export const commentsAreProse = (path: string): boolean => /\.(rs|ts|tsx|js|jsx|mjs|cjs)$/.test(path);
 
+/**
+ * The fold the pipeline gives a block whose changes are only comments (`pipeline/steps/fold.ts`), which the app opens
+ * straight to its comments (FLOW-48). Named once, since `fold` is a free string and a second spelling would drift.
+ */
+export const COMMENTS_FOLD = "comments";
+
 /** Comment lines, which hold prose about the code rather than code: the guess by prefix, for a hunk with no marks. */
 export const isCommentLine = (text: string): boolean => /^\s*(\/\/|\/\*|\*|\*\/)/.test(text);
 

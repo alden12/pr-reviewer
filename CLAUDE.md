@@ -44,7 +44,8 @@ was fixed, test gaps, followable names). The pipeline's working files sit beside
   Every language is read by **tree-sitter** (`pipeline/syntax.ts`, ARCH-9), one table of node types per grammar
   (`pipeline/grammars.ts`: TypeScript and JavaScript, Rust, Go, Python, Kotlin, Swift, Scala); a language with no
   table falls back to `imports.ts`'s regex. The fetch step also marks each hunk's comment lines from the parse, for
-  every grammar there (scripts and CSS included), so the app hides comments without parsing anything itself.
+  every grammar there (scripts and CSS included), so the app hides comments without parsing anything itself, and the
+  declaration each hunk's first change is in (`enclosing`), so a block's function line is the parse's, not git's guess.
 - `src/diff/parseDiff.ts`: unified diff text to data, and its zod schema.
 - `src/review/schema.ts`: the zod schema for `review.json`.
 - `src/review/model.ts`: joins the two, checks the annotations fit the diff (`checkReview`, run on every load and

@@ -35,7 +35,10 @@ the app then leaves out.
   do the same thing; code can't tell that, only that they look it. Look beyond them too. Where several blocks of code do essentially the
   same thing (four functions each calling git a slightly different way, a run of near-identical test cases), leave
   the first one shown as the example and fold the rest as one span, kind `repeat`, its summary naming what they are
-  and how they differ ("3 more git calls like this: merge-base, diff, rev-parse").
+  and how they differ ("3 more git calls like this: merge-base, diff, rev-parse"). **First means first in the file**,
+  across hunks too: the reader meets them in file order, so a repeat folded above the example it names reads as a
+  reference to something not yet seen. When the repeats sit in separate hunks, fold each hunk as `repeat` and leave the
+  earliest one shown.
 - **Drop a span that hides the point**: a type that *is* the change, an object whose keys are what the PR is about.
   A type isn't the change just by being new or in a new file: one that only restates a shape the PR shows elsewhere
   (a response the server's code builds, a row the test spells out) still folds. Being "the module's interface" isn't a

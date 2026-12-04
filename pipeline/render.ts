@@ -4,6 +4,7 @@
  * by its JSON. Built from the app's own model functions (`foldReason`, `foldedRuns`, `segmentHunk`), so it shows what
  * the app shows, not a second idea of it.
  */
+import { functionLine } from "../src/diff/parseDiff.ts";
 import { segmentHunk } from "../src/review/comments.ts";
 import {
   foldedFileSummary,
@@ -63,7 +64,7 @@ function renderFile(review: Review, path: string): string[] {
       if (reason !== null) {
         return [
           ``,
-          `[…${reason} · ${linesCount(hunk.lines.length)}] ${block?.title ?? hunk.context} (${count}, folded)`,
+          `[…${reason} · ${linesCount(hunk.lines.length)}] ${block?.title ?? functionLine(hunk)} (${count}, folded)`,
           ...(block?.why ? [`  why: ${block.why}`] : []),
         ];
       }
@@ -111,7 +112,12 @@ function renderFile(review: Review, path: string): string[] {
         );
         return [...headings, ...lines, ...findings];
       });
-      return [``, `[block] ${block?.title ?? hunk.context}`, ...(block?.why ? [`  why: ${block.why}`] : []), ...body];
+      return [
+        ``,
+        `[block] ${block?.title ?? functionLine(hunk)}`,
+        ...(block?.why ? [`  why: ${block.why}`] : []),
+        ...body,
+      ];
     }),
     ``,
   ];

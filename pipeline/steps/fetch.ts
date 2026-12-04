@@ -6,9 +6,9 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { parseDiff, type DiffFile } from "../../src/diff/parseDiff.ts";
+import { parseDiff, type DiffFile, type Hunk } from "../../src/diff/parseDiff.ts";
 import { hashOf, type Workspace } from "../artefacts.ts";
-import { LONGEST_PARSED, type Syntax } from "../syntax.ts";
+import { LONGEST_PARSED, type ParsedFile, type Syntax } from "../syntax.ts";
 
 const run = (cwd: string, command: string, args: string[]) =>
   execFileSync(command, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
@@ -49,44 +49,73 @@ export const baseOf = (pr: Pick<GitHubPr, "merged" | "merge_commit_sha" | "base"
   pr.merged && pr.merge_commit_sha ? `${pr.merge_commit_sha}^1` : `origin/${pr.base.ref}`;
 
 /**
- * Each hunk's comment-only lines, read by a parser over the whole file on each side (ARCH-9): a removed line by the
- * base's text (at its old path, for a rename), an added or kept one by the head's, so a block comment that opens above
- * the hunk is still seen as one. A file left unmarked keeps the app's per-line guess: one no grammar covers, and one
- * whose needed side can't be read or is too long to parse, since marks from one side only would hide nothing on the
- * other and switch the guess off for it.
+ * What a parser over the whole file on each side says about each hunk (ARCH-9): its comment-only lines and the
+ * declaration its first change is in. A removed line is read by the base's text (at its old path, for a rename), an
+ * added or kept one by the head's, so a block comment that opens above the hunk is still seen as one.
+ *
+ * Comments are marked only where every side a file needs was parsed, since marks from one side only would hide nothing
+ * on the other and switch the app's per-line guess off for it: a file no grammar covers, or whose needed side can't be
+ * read or is too long to parse, keeps the guess. The enclosing declaration needs only the side its first change is on,
+ * and is left out, for git's hunk header, where that side wasn't parsed.
  */
-export function markComments(
+export function markFromParse(
   files: DiffFile[],
   syntax: Syntax,
   textOf: (path: string, side: "old" | "new") => string | undefined,
 ): DiffFile[] {
   return files.map((file) => {
     if (!syntax.covers(file.path)) return file;
-    const rowsOf = (side: "old" | "new", needed: boolean) => {
-      if (!needed) return new Set<number>();
+    const parse = (side: "old" | "new") => {
       // A rename's old side is read, and parsed, as the file it was: `.js` renamed to `.ts` was JavaScript.
       const path = side === "old" ? (file.oldPath ?? file.path) : file.path;
       const text = textOf(path, side);
       if (text === undefined || text.length > LONGEST_PARSED) return null;
-      return syntax.parse(path, text)?.commentRows ?? null;
+      return syntax.parse(path, text);
     };
-    const newRows = rowsOf(
-      "new",
-      file.hunks.some((hunk) => hunk.lines.some(([sign]) => sign !== "-")),
-    );
-    const oldRows = rowsOf("old", file.removed > 0);
-    if (newRows === null || oldRows === null) return file;
+    // Each side parsed once, and only if something asks for it.
+    const parsed: Partial<Record<"old" | "new", ParsedFile | null>> = {};
+    const sideOf = (side: "old" | "new") => (side in parsed ? parsed[side]! : (parsed[side] = parse(side)));
+    const needsNew = file.hunks.some((hunk) => hunk.lines.some(([sign]) => sign !== "-"));
+    const commentRowsOf = (side: "old" | "new", needed: boolean) =>
+      needed ? (sideOf(side)?.commentRows ?? null) : new Set<number>();
+    const newRows = commentRowsOf("new", needsNew);
+    const oldRows = commentRowsOf("old", file.removed > 0);
+    const commentsOf = (hunk: Hunk) =>
+      newRows === null || oldRows === null
+        ? {}
+        : {
+            comments: hunk.lines.flatMap(([sign, oldNumber, newNumber], index) => {
+              const [rows, number] = sign === "-" ? [oldRows, oldNumber] : [newRows, newNumber];
+              return number !== null && rows.has(number - 1) ? [index] : [];
+            }),
+          };
     return {
       ...file,
-      hunks: file.hunks.map((hunk) => ({
-        ...hunk,
-        comments: hunk.lines.flatMap(([sign, oldNumber, newNumber], index) => {
-          const [rows, number] = sign === "-" ? [oldRows, oldNumber] : [newRows, newNumber];
-          return number !== null && rows.has(number - 1) ? [index] : [];
-        }),
-      })),
+      hunks: file.hunks.map((hunk) => {
+        const enclosing = enclosingOf(hunk, sideOf);
+        return { ...hunk, ...commentsOf(hunk), ...(enclosing === undefined ? {} : { enclosing }) };
+      }),
     };
   });
+}
+
+/**
+ * The declaration a hunk's first change is in, by the parse of that change's side; undefined where that side wasn't
+ * parsed. A hunk that opens by removing reads the base; where the base wasn't parsed, the head is asked about where
+ * the removed lines were, the row of the first line after them that the head still has (or the row after the last
+ * one before them, at a file's end), which a declaration around the removal also spans.
+ */
+function enclosingOf(hunk: Hunk, sideOf: (side: "old" | "new") => ParsedFile | null): string | null | undefined {
+  const first = hunk.lines.findIndex(([sign]) => sign !== " ");
+  const [sign, oldNumber, newNumber] = hunk.lines[first] ?? [];
+  if (sign === "+" && newNumber !== null && newNumber !== undefined) return sideOf("new")?.enclosingAt(newNumber - 1);
+  if (sign !== "-" || oldNumber === null || oldNumber === undefined) return undefined;
+  const old = sideOf("old");
+  if (old !== null) return old.enclosingAt(oldNumber - 1);
+  const after = hunk.lines.slice(first).find(([, , number]) => number !== null)?.[2];
+  const before = hunk.lines.slice(0, first).findLast(([, , number]) => number !== null)?.[2];
+  const row = after ?? (before ?? 0) + 1;
+  return sideOf("new")?.enclosingAt(row - 1);
 }
 
 /** Ours to fix only while it's open: a merged PR (re-reviewed to tune the tool, ARCH-6) is read, never pushed to. */
@@ -117,9 +146,10 @@ export function fetchPr(work: Workspace, clone: string, number: number, syntax?:
     }
   };
   const diff = diffBetween(clone, baseCommit, pr.head.sha);
-  // Comments marked by a parser where one reads the file, so the app hides every kind of comment, not only `//` lines.
+  // Marked by a parser where one reads the file, so the app hides every kind of comment, not only `//` lines, and
+  // names the function a change is really in.
   const files = syntax
-    ? markComments(diff, syntax, (path, side) => show(side === "old" ? baseCommit : pr.head.sha, path))
+    ? markFromParse(diff, syntax, (path, side) => show(side === "old" ? baseCommit : pr.head.sha, path))
     : diff;
 
   work.write("diff", files);

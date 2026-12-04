@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useCopy } from "./useCopy";
 import { useReadProgress } from "./readProgress";
-import type { DiffLine, Hunk } from "../diff/parseDiff";
+import { functionLine, type DiffLine, type Hunk } from "../diff/parseDiff";
 import { changedRanges, noteParagraphs, segmentHunk, stripMarker, type Segment } from "../review/comments";
 import { reReviewCommand, useReview } from "./context";
 import { Decision } from "./Decision";
@@ -477,18 +477,16 @@ function BlockRows({ path, hunk, hunkIndex }: { path: string; hunk: Hunk; hunkIn
     );
   }
   const canRefold = reason !== null && !state.showAll && !folded;
+  const context = functionLine(hunk);
   return (
     <>
       <tr className="block">
         <td colSpan={4}>
           <div className="block-title">
-            <Prose text={block?.title ?? hunk.context} language={language} />
-            {/* The function or class git found the block in: code already, so drawn as code with no backticks. */}
-            {hunk.context && (
-              <code
-                className="ctx"
-                dangerouslySetInnerHTML={{ __html: highlightLine(hunk.context, language, names) }}
-              />
+            <Prose text={block?.title ?? context} language={language} />
+            {/* The function or class the block is in: code already, so drawn as code with no backticks. */}
+            {context && (
+              <code className="ctx" dangerouslySetInnerHTML={{ __html: highlightLine(context, language, names) }} />
             )}
             {canRefold && (
               <button className="refold" onClick={() => dispatch({ type: "remove", set: "unfolded", key })}>

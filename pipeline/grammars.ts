@@ -1,6 +1,7 @@
 /**
- * Every language the reviewer parses (ARCH-9), each a table of its grammar's node types: which are imports, comments and
- * the declarations and literals worth folding, and how each is named. Adding a language is an entry here, not a
+ * Every language the reviewer parses (ARCH-9), each a table of its grammar's node types: which are imports, comments,
+ * what encloses a change (for a block's function line), and the declarations and literals worth folding, and how each
+ * is named. Adding a language is an entry here, not a
  * recogniser. The node types come from each grammar's `node-types.json`; printing a parsed file's tree
  * (`rootNode.toString()`) is the quickest way to find them.
  *
@@ -31,6 +32,14 @@ export interface Grammar {
   around?: RegExp;
   /** Node types that sit above an item and belong with it (Rust's `#[derive(...)]`), so a span starts at them. */
   leading?: string[];
+  /**
+   * Node types that enclose code a block's function line can name (FLOW-47): functions, methods, classes and the
+   * like. A hunk whose first change is inside one is headed by the innermost one's opening line; one at the top level,
+   * by nothing. Empty is a choice too: a grammar with nothing worth naming heads every hunk with nothing.
+   */
+  enclosing: string[];
+  /** Which of those really do, where a node type covers more (a function value counts only where it is named). */
+  enclosingWhen?: (node: Node) => boolean;
   describe?: Record<string, (node: Node) => Described | null>;
 }
 
@@ -137,7 +146,6 @@ const NOT_VALUES = new Set([
   "base_field_initializer",
   "arrow_function",
   "function_expression",
-  "function",
   "method_definition",
   "lambda",
   "closure_expression",
@@ -383,6 +391,50 @@ const TYPESCRIPT: Grammar["describe"] = {
   },
 };
 
+/**
+ * What encloses code in a script. A declaration always; a function written as a value only where it has a name, a
+ * binding, a key or a field, or is handed to a call of a bare name (`describe("...", () => {`, `useEffect(() => {`),
+ * since the line that opens it says what it is. Not one handed to a method (`files.map((file) => {`): that line names
+ * a step inside the function around it, which is the one worth showing. A constant only at the top: a long table's
+ * opening line says what a change deep in it is part of, where one inside a function is a detail of that function.
+ */
+const SCRIPT_ENCLOSING = [
+  "function_declaration",
+  "generator_function_declaration",
+  "class_declaration",
+  "abstract_class_declaration",
+  "method_definition",
+  "interface_declaration",
+  "type_alias_declaration",
+  "enum_declaration",
+  "internal_module",
+  "module",
+  "lexical_declaration",
+  "variable_declaration",
+  "arrow_function",
+  "function_expression",
+  "generator_function",
+];
+const FUNCTION_VALUES = new Set(["arrow_function", "function_expression", "generator_function"]);
+const NAMING_PARENTS = new Set([
+  "variable_declarator",
+  "pair",
+  "public_field_definition",
+  "field_definition",
+  "assignment_expression",
+]);
+const CONSTANTS = new Set(["lexical_declaration", "variable_declaration"]);
+const TOP = new Set(["program", "export_statement"]);
+const scriptEncloses = (node: Node): boolean => {
+  const parent = node.parent;
+  if (CONSTANTS.has(node.type)) return TOP.has(parent?.type ?? "");
+  if (!FUNCTION_VALUES.has(node.type)) return true;
+  if (parent === null) return false;
+  if (NAMING_PARENTS.has(parent.type)) return true;
+  const call = parent.type === "arguments" ? parent.parent : null;
+  return call?.type === "call_expression" && call.childForFieldName("function")?.type === "identifier";
+};
+
 /** A script: imports are statements the parser says are, so `import.meta` and `import()` never are. */
 const script = (wasm: string, extensions: string[], describe: Grammar["describe"], around?: RegExp): Grammar => ({
   wasm: `${VSCODE}/${wasm}`,
@@ -390,6 +442,8 @@ const script = (wasm: string, extensions: string[], describe: Grammar["describe"
   imports: ["import_statement", "export_statement"],
   importWhen: (node) => node.type === "import_statement" || node.childForFieldName("source") !== null,
   comments: ["comment"],
+  enclosing: SCRIPT_ENCLOSING,
+  enclosingWhen: scriptEncloses,
   describe,
   ...(around ? { around } : {}),
 });
@@ -401,6 +455,18 @@ export const GRAMMARS: Grammar[] = [
     imports: ["use_declaration", "extern_crate_declaration"],
     comments: ["line_comment", "block_comment"],
     leading: ["attribute_item"],
+    enclosing: [
+      "function_item",
+      "impl_item",
+      "trait_item",
+      "mod_item",
+      "struct_item",
+      "enum_item",
+      "union_item",
+      "macro_definition",
+      "const_item",
+      "static_item",
+    ],
     describe: RUST,
   },
   {
@@ -408,6 +474,13 @@ export const GRAMMARS: Grammar[] = [
     extensions: ["go"],
     imports: ["import_declaration"],
     comments: ["comment"],
+    enclosing: [
+      "function_declaration",
+      "method_declaration",
+      "type_declaration",
+      "var_declaration",
+      "const_declaration",
+    ],
     describe: GO,
   },
   {
@@ -415,6 +488,7 @@ export const GRAMMARS: Grammar[] = [
     extensions: ["py", "pyi"],
     imports: ["import_statement", "import_from_statement", "future_import_statement"],
     comments: ["comment"],
+    enclosing: ["function_definition", "class_definition"],
     describe: PYTHON,
   },
   {
@@ -422,6 +496,14 @@ export const GRAMMARS: Grammar[] = [
     extensions: ["kt", "kts"],
     imports: ["import"],
     comments: ["line_comment", "block_comment"],
+    enclosing: [
+      "class_declaration",
+      "object_declaration",
+      "companion_object",
+      "function_declaration",
+      "secondary_constructor",
+      "anonymous_initializer",
+    ],
     describe: KOTLIN,
   },
   {
@@ -429,6 +511,14 @@ export const GRAMMARS: Grammar[] = [
     extensions: ["swift"],
     imports: ["import_declaration"],
     comments: ["comment", "multiline_comment"],
+    enclosing: [
+      "class_declaration",
+      "protocol_declaration",
+      "function_declaration",
+      "init_declaration",
+      "deinit_declaration",
+      "subscript_declaration",
+    ],
     describe: SWIFT,
   },
   {
@@ -436,11 +526,27 @@ export const GRAMMARS: Grammar[] = [
     extensions: ["scala", "sc"],
     imports: ["import_declaration"],
     comments: ["comment", "block_comment"],
+    enclosing: [
+      "class_definition",
+      "object_definition",
+      "trait_definition",
+      "enum_definition",
+      "function_definition",
+      "given_definition",
+      "extension_definition",
+    ],
     describe: SCALA,
   },
   script("tree-sitter-typescript.wasm", ["ts", "mts", "cts"], TYPESCRIPT),
   // JSX's `{/* ... */}`: the braces around a comment leave its line a comment line.
   script("tree-sitter-tsx.wasm", ["tsx"], TYPESCRIPT, /^[\s{}]*$/),
   script("tree-sitter-javascript.wasm", ["js", "jsx", "mjs", "cjs"], JAVASCRIPT, /^[\s{}]*$/),
-  { wasm: `${VSCODE}/tree-sitter-css.wasm`, extensions: ["css"], imports: [], comments: ["comment"] },
+  {
+    wasm: `${VSCODE}/tree-sitter-css.wasm`,
+    extensions: ["css"],
+    imports: [],
+    comments: ["comment"],
+    // A rule's selector, or the at-rule around it: what a change to a declaration is styling.
+    enclosing: ["rule_set", "media_statement", "keyframes_statement", "supports_statement", "at_rule"],
+  },
 ];

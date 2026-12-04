@@ -10,7 +10,7 @@
  * A rule's own `fold` overrides its class.
  */
 import { hunkIdentity, type DiffFile } from "../../src/diff/parseDiff.ts";
-import { commentMarks } from "../../src/review/comments.ts";
+import { COMMENTS_FOLD, commentMarks } from "../../src/review/comments.ts";
 import { hashOf, type Artefact } from "../artefacts.ts";
 import { classify, type FileClass, type FileRule } from "../rules.ts";
 import { DEFAULT_SPAN_PREFERENCES, findSpans, type SpanPreferences } from "../spans.ts";
@@ -62,7 +62,7 @@ export function foldByRules(
         file.path,
         file.hunks.map((hunk) => {
           const isNew = file.removed === 0 && hunk.lines.every(([sign]) => sign === "+");
-          const byPolicy = POLICY[fileClass](hunk, isNew) ?? (onlyComments(file.path, hunk) ? "comments" : null);
+          const byPolicy = POLICY[fileClass](hunk, isNew) ?? (onlyComments(file.path, hunk) ? COMMENTS_FOLD : null);
           const fold = { always: byPolicy ?? fileClass, never: null, none: byPolicy }[rule?.fold ?? "none"];
           const spans = fileClass === "code" ? findSpans(file.path, hunk, preferences, text, syntax) : [];
           const at = hunk.lines.find(([, , newNumber]) => newNumber !== null)?.[2] ?? 0;

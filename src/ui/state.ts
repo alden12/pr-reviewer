@@ -1,4 +1,4 @@
-import { segmentHunk } from "../review/comments";
+import { COMMENTS_FOLD, segmentHunk } from "../review/comments";
 import type { ReadingEvent } from "../review/reading";
 export type { ReadingEvent } from "../review/reading";
 import { foldedRuns, foldReason, type Review } from "../review/model";
@@ -94,7 +94,7 @@ export const isFolded = (review: Review, state: ViewState, path: string, hunkInd
  * this, opening such a block showed only its counts, each to be opened again. Every other block keeps its counts.
  */
 export const commentsShownIn = (review: Review, state: ViewState, path: string, hunkIndex: number): boolean =>
-  state.showComments || review.annotations.blocks[path]?.[hunkIndex]?.fold === "comments";
+  state.showComments || review.annotations.blocks[path]?.[hunkIndex]?.fold === COMMENTS_FOLD;
 
 /**
  * How many of a file's added and removed lines would be on screen with the file open: what is left to read in it

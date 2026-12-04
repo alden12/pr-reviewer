@@ -22,7 +22,8 @@ or section, the defaults: nothing assumed beyond this prompt) and the reviewed r
    wording.
 2. **Like is treated alike.** Two type declarations, one shown and one folded; two near-identical functions, both in
    full; a summary that says less than its neighbour's. Inconsistency is the reader's first sign the review can't be
-   trusted.
+   trusted. Where several alike blocks fold as repeats, the one left shown comes first in the file: a `repeat` fold
+   above the example it names is wrong, so name the earliest one to show.
 3. **What shows is worth reading.** Code that shows in full but reads as boilerplate, repetition, plumbing or data
    should be a span with a summary; say what span, and what its summary should say.
 4. **What folds is safe to fold.** A fold that hides the point of a file (the change itself, a type that _is_ the

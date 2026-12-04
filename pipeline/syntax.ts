@@ -36,12 +36,17 @@ export interface SyntaxNode {
 
 /**
  * A parsed file: the rows import statements cover (a run of them with what sits between), the rows that are nothing
- * but comment, and the tree.
+ * but comment, the tree, and what encloses a row.
  */
 export interface ParsedFile {
   importRows: Set<number>;
   commentRows: Set<number>;
   root: SyntaxNode;
+  /**
+   * The opening line of the innermost declaration a row is inside (`grammar.enclosing`), trimmed; null at the top
+   * level. A declaration's own opening row is not inside it, so a new function's first line is at the top level.
+   */
+  enclosingAt: (row: number) => string | null;
 }
 
 /** Past this, a file's text is not parsed whole: one this long is generated or data. */
@@ -55,11 +60,25 @@ export interface Syntax {
 }
 
 let loading: Promise<Syntax> | undefined;
+let loadingLanguages: Promise<LoadedGrammar[]> | undefined;
+
+/** A grammar with its language and a parser set to it. */
+export interface LoadedGrammar {
+  grammar: Grammar;
+  language: TreeSitter.Language;
+  parser: TreeSitter.Parser;
+}
 
 /** Every grammar, loaded once per process however many steps ask: the WASM runtime and each language. */
 export const loadSyntax = (): Promise<Syntax> => (loading ??= load());
 
-async function load(): Promise<Syntax> {
+/**
+ * Each grammar's language, loaded once per process: what `loadSyntax` parses with, and what a test asks whether a
+ * table's node types are real, since a misspelled one matches nothing and fails silently.
+ */
+export const loadGrammars = (): Promise<LoadedGrammar[]> => (loadingLanguages ??= loadLanguages());
+
+async function loadLanguages(): Promise<LoadedGrammar[]> {
   const require = createRequire(import.meta.url);
   // The package's build reads the runtime and grammars it copied in (DIST-1.1), so an install needs none of the
   // packages they come from. From source they come from those packages, whether or not a build has left copies in
@@ -69,13 +88,18 @@ async function load(): Promise<Syntax> {
   const runtime = RUNS_BUILT ? join(BUILT_GRAMMARS, "tree-sitter.cjs") : "@vscode/tree-sitter-wasm";
   const { Parser, Language } = require(runtime) as typeof TreeSitter;
   await Parser.init();
-  const loaded = await Promise.all(
+  return Promise.all(
     GRAMMARS.map(async (grammar) => {
       const parser = new Parser();
-      parser.setLanguage(await Language.load(fileOf(grammar.wasm)));
-      return { grammar, parser };
+      const language = await Language.load(fileOf(grammar.wasm));
+      parser.setLanguage(language);
+      return { grammar, language, parser };
     }),
   );
+}
+
+async function load(): Promise<Syntax> {
+  const loaded = await loadGrammars();
   const grammarOf = (path: string) => {
     const extension = path.split("/").pop()!.split(".").slice(1).pop();
     return loaded.find(({ grammar }) => extension !== undefined && grammar.extensions.includes(extension));
@@ -121,7 +145,40 @@ function readTree(grammar: Grammar, root: Node): ParsedFile {
       children: () => node.namedChildren.flatMap((child) => (child ? [wrap(child)] : [])),
     };
   };
-  return { importRows, commentRows: commentRows(grammar, root), root: wrap(root) };
+  return {
+    importRows,
+    commentRows: commentRows(grammar, root),
+    root: wrap(root),
+    enclosingAt: enclosingLookup(grammar, root),
+  };
+}
+
+/**
+ * What encloses each row, as `ParsedFile.enclosingAt`. git's hunk header is the last line above a hunk that looks like
+ * a function's start, so a hunk that opens on one function's tail and adds the next is named for the one it ends; the
+ * parse knows which declaration a line is really in. The declarations, and the lines they open on, are gathered on
+ * first use, once per file.
+ */
+function enclosingLookup(grammar: Grammar, root: Node): (row: number) => string | null {
+  let declarations: Node[] | undefined;
+  let lines: string[] | undefined;
+  return (row) => {
+    declarations ??= root
+      .descendantsOfType(grammar.enclosing)
+      .flatMap((node) => (node && (grammar.enclosingWhen?.(node) ?? true) ? [node] : []));
+    const innermost = declarations
+      .filter((node) => node.startPosition.row < row && row <= node.endPosition.row)
+      .reduce<Node | null>(
+        (best, node) =>
+          best === null || node.endPosition.row - node.startPosition.row < best.endPosition.row - best.startPosition.row
+            ? node
+            : best,
+        null,
+      );
+    if (innermost === null) return null;
+    lines ??= root.text.split("\n");
+    return (lines[innermost.startPosition.row] ?? "").trim();
+  };
 }
 
 /**

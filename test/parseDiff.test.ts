@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDiff } from "../src/diff/parseDiff.ts";
+import { functionLine, parseDiff } from "../src/diff/parseDiff.ts";
 
 const SAMPLE = [
   "diff --git a/pkg/src/one.ts b/pkg/src/one.ts",
@@ -79,5 +79,15 @@ describe("parseDiff", () => {
     expect([renamed!.path, renamed!.oldPath]).toEqual(["src/new.ts", "src/old name.ts"]);
     expect([added!.path, deleted!.path, same!.path]).toEqual(["src/fresh.ts", "src/dead.ts", "src/same.ts"]);
     expect([added, deleted, same].map((file) => "oldPath" in file!)).toEqual([false, false, false]);
+  });
+});
+
+describe("functionLine", () => {
+  const hunk = { context: "export function sendBacksTo(state: ReviewState) {", lines: [] };
+
+  it("shows the parsed declaration, nothing at the top level, and git's guess only where nothing was parsed", () => {
+    expect(functionLine({ ...hunk, enclosing: "run(steps: Step[]) {" })).toBe("run(steps: Step[]) {");
+    expect(functionLine({ ...hunk, enclosing: null })).toBe("");
+    expect(functionLine(hunk)).toBe(hunk.context);
   });
 });

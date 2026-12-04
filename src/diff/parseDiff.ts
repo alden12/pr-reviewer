@@ -20,6 +20,12 @@ export const hunkSchema = z.strictObject({
    * Present only where the pipeline had a grammar for the file; otherwise the app guesses by each line's prefix.
    */
   comments: z.array(z.number().int().min(0)).optional(),
+  /**
+   * The opening line of the declaration the hunk's first change is inside, as a parser read the file (FLOW-47); null
+   * when that change is at the top level, where the block's heading and code say what it is. Absent where nothing was
+   * parsed (no grammar, an older review), which leaves git's `context`.
+   */
+  enclosing: z.string().nullable().optional(),
 });
 export const diffFileSchema = z.strictObject({
   path: z.string().min(1),
@@ -99,6 +105,13 @@ const parseLine = (state: ParseState, line: string, stripPrefix: string): ParseS
   hunk.lines.push([" ", state.oldNumber, state.newNumber, text]);
   return { ...state, oldNumber: state.oldNumber + 1, newNumber: state.newNumber + 1 };
 };
+
+/**
+ * The function line a block shows under its heading: the parsed one where the pipeline parsed the file, nothing where
+ * it found the change at the top level, and git's guess only where nothing was parsed.
+ */
+export const functionLine = (hunk: Hunk): string =>
+  hunk.enclosing === undefined ? hunk.context : (hunk.enclosing ?? "");
 
 /**
  * What makes a hunk the same hunk across runs: each line's sign and text, not its line numbers, so one that only moved
